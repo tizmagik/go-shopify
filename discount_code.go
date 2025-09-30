@@ -10,6 +10,13 @@ const discountCodeBasePath = "price_rules/%d/discount_codes"
 
 // DiscountCodeService is an interface for interfacing with the discount endpoints
 // of the Shopify API.
+//
+// Deprecated: The REST Admin API for DiscountCode is legacy as of October 1, 2024.
+// Use the GraphQL Admin API's discount types instead. See DiscountGraphQLService
+// for the modern implementation.
+// Migration guide: https://shopify.dev/docs/apps/build/graphql/migrate
+// GraphQL API: https://shopify.dev/docs/api/admin-graphql/latest/mutations/discountCodeBasicCreate
+//
 // See: https://shopify.dev/docs/api/admin-rest/latest/resources/PriceRuleDiscountCode
 type DiscountCodeService interface {
 	Create(context.Context, uint64, PriceRuleDiscountCode) (*PriceRuleDiscountCode, error)

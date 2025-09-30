@@ -12,6 +12,13 @@ const priceRulesBasePath = "price_rules"
 
 // PriceRuleService is an interface for interfacing with the price rule endpoints
 // of the Shopify API.
+//
+// Deprecated: The REST Admin API for PriceRule is legacy as of October 1, 2024.
+// Use the GraphQL Admin API's discount types instead. See DiscountGraphQLService
+// for the modern implementation.
+// Migration guide: https://shopify.dev/docs/apps/build/graphql/migrate
+// GraphQL API: https://shopify.dev/docs/api/admin-graphql/latest/mutations/discountCodeBasicCreate
+//
 // See: https://shopify.dev/docs/admin-api/rest/reference/discounts/pricerule
 type PriceRuleService interface {
 	Get(context.Context, uint64) (*PriceRule, error)
