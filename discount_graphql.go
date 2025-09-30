@@ -1,6 +1,7 @@
 package goshopify
 
 import (
+	"context"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -11,20 +12,20 @@ import (
 // See: https://shopify.dev/docs/api/admin-graphql/latest/mutations
 type DiscountGraphQLService interface {
 	// Code discount operations
-	CodeBasicCreate(ctx, input) (*CodeDiscountNode, error)
-	CodeBasicUpdate(ctx, id, input) (*CodeDiscountNode, error)
-	CodeBxgyCreate(ctx, input) (*CodeDiscountNode, error)
+	CodeBasicCreate(ctx context.Context, input DiscountCodeBasicInput) (*CodeDiscountNode, error)
+	CodeBasicUpdate(ctx context.Context, id string, input DiscountCodeBasicInput) (*CodeDiscountNode, error)
+	CodeBxgyCreate(ctx context.Context, input DiscountCodeBxgyInput) (*CodeDiscountNode, error)
 
 	// Automatic discount operations
-	AutomaticBasicCreate(ctx, input) (*AutomaticDiscountNode, error)
-	AutomaticBasicUpdate(ctx, id, input) (*AutomaticDiscountNode, error)
+	AutomaticBasicCreate(ctx context.Context, input DiscountAutomaticBasicInput) (*AutomaticDiscountNode, error)
+	AutomaticBasicUpdate(ctx context.Context, id string, input DiscountAutomaticBasicInput) (*AutomaticDiscountNode, error)
 
 	// Query operations
-	CodeDiscountNodesList(ctx, opts) ([]CodeDiscountNode, *GraphQLPagination, error)
-	CodeDiscountNodesGet(ctx, id) (*CodeDiscountNode, error)
+	CodeDiscountNodesList(ctx context.Context, opts CodeDiscountNodesListOptions) ([]CodeDiscountNode, *GraphQLPagination, error)
+	CodeDiscountNodesGet(ctx context.Context, id string) (*CodeDiscountNode, error)
 
 	// Delete operations
-	DiscountDelete(ctx, id) error
+	DiscountDelete(ctx context.Context, id string) error
 }
 
 // DiscountGraphQLServiceOp handles communication with the GraphQL discount methods.
@@ -41,12 +42,12 @@ const (
 	DiscountStatusScheduled DiscountStatus = "SCHEDULED"
 )
 
-// DiscountType represents the type of discount value
-type DiscountValueType string
+// DiscountGraphQLValueType represents the type of discount value in GraphQL
+type DiscountGraphQLValueType string
 
 const (
-	DiscountValueTypePercentage   DiscountValueType = "PERCENTAGE"
-	DiscountValueTypeFixedAmount  DiscountValueType = "FIXED_AMOUNT"
+	DiscountGraphQLValueTypePercentage   DiscountGraphQLValueType = "PERCENTAGE"
+	DiscountGraphQLValueTypeFixedAmount  DiscountGraphQLValueType = "FIXED_AMOUNT"
 )
 
 // DiscountCustomerSelection represents who can use the discount
