@@ -132,6 +132,7 @@ type Client struct {
 	OrderRisk                  OrderRiskService
 	ApiPermissions             ApiPermissionsService
 	Article                    ArticlesService
+	DiscountGraphQL            DiscountGraphQLService
 }
 
 // A general response error that follows a similar layout to Shopify's response
@@ -338,6 +339,7 @@ func NewClient(app App, shopName, token string, opts ...Option) (*Client, error)
 	c.OrderRisk = &OrderRiskServiceOp{client: c}
 	c.ApiPermissions = &ApiPermissionsServiceOp{client: c}
 	c.Article = &ArticlesServiceOp{client: c}
+	c.DiscountGraphQL = &DiscountGraphQLServiceOp{client: c}
 
 	// apply any options
 	for _, opt := range opts {
