@@ -1,0 +1,14 @@
+{
+  "data": {
+    "discountCodeBasicCreate": {
+      "codeDiscountNode": null,
+      "userErrors": [
+        {
+          "field": ["code"],
+          "message": "Code can't be blank",
+          "code": "BLANK"
+        }
+      ]
+    }
+  }
+}

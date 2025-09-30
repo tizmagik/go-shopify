@@ -1,0 +1,60 @@
+{
+  "data": {
+    "codeDiscountNodes": {
+      "nodes": [
+        {
+          "id": "gid://shopify/DiscountCodeNode/1",
+          "codeDiscount": {
+            "title": "Summer Sale",
+            "status": "ACTIVE",
+            "summary": "20% off all products",
+            "createdAt": "2024-01-01T00:00:00Z",
+            "updatedAt": "2024-01-01T00:00:00Z",
+            "startsAt": null,
+            "endsAt": null,
+            "appliesOncePerCustomer": true,
+            "asyncUsageCount": 5,
+            "codesCount": 1,
+            "codes": {
+              "nodes": [
+                {
+                  "code": "SUMMER20"
+                }
+              ]
+            },
+            "usageLimit": 100
+          }
+        },
+        {
+          "id": "gid://shopify/DiscountCodeNode/2",
+          "codeDiscount": {
+            "title": "Winter Sale",
+            "status": "ACTIVE",
+            "summary": "15% off all products",
+            "createdAt": "2024-01-15T00:00:00Z",
+            "updatedAt": "2024-01-15T00:00:00Z",
+            "startsAt": null,
+            "endsAt": null,
+            "appliesOncePerCustomer": false,
+            "asyncUsageCount": 10,
+            "codesCount": 1,
+            "codes": {
+              "nodes": [
+                {
+                  "code": "WINTER15"
+                }
+              ]
+            },
+            "usageLimit": 200
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": true,
+        "hasPreviousPage": false,
+        "startCursor": "abc123",
+        "endCursor": "xyz789"
+      }
+    }
+  }
+}

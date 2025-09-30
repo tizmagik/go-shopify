@@ -1,0 +1,33 @@
+{
+  "data": {
+    "discountCodeBasicUpdate": {
+      "codeDiscountNode": {
+        "id": "gid://shopify/DiscountCodeNode/1",
+        "codeDiscount": {
+          "title": "Summer Sale Updated",
+          "status": "ACTIVE",
+          "summary": "25% off all products",
+          "createdAt": "2024-01-01T00:00:00Z",
+          "updatedAt": "2024-01-02T00:00:00Z",
+          "startsAt": null,
+          "endsAt": null,
+          "appliesOncePerCustomer": true,
+          "asyncUsageCount": 5,
+          "codesCount": 1,
+          "codes": {
+            "nodes": [
+              {
+                "code": "SUMMER20"
+              }
+            ]
+          },
+          "totalSales": {
+            "amount": "500.00"
+          },
+          "usageLimit": 100
+        }
+      },
+      "userErrors": []
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "data": {
+    "discountAutomaticBasicUpdate": {
+      "automaticDiscountNode": {
+        "id": "gid://shopify/DiscountAutomaticNode/1",
+        "automaticDiscount": {
+          "title": "Automatic 15 Off",
+          "status": "ACTIVE",
+          "summary": "$15 off all orders",
+          "createdAt": "2024-01-01T00:00:00Z",
+          "updatedAt": "2024-01-02T00:00:00Z",
+          "startsAt": null,
+          "endsAt": null,
+          "asyncUsageCount": 10,
+          "totalSales": {
+            "amount": "1500.00"
+          }
+        }
+      },
+      "userErrors": []
+    }
+  }
+}

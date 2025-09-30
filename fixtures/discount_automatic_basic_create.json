@@ -1,0 +1,30 @@
+{
+  "data": {
+    "discountAutomaticBasicCreate": {
+      "automaticDiscountNode": {
+        "id": "gid://shopify/DiscountAutomaticNode/1",
+        "automaticDiscount": {
+          "title": "Automatic 10 Off",
+          "status": "ACTIVE",
+          "summary": "$10 off orders over $50",
+          "createdAt": "2024-01-01T00:00:00Z",
+          "updatedAt": "2024-01-01T00:00:00Z",
+          "startsAt": null,
+          "endsAt": null,
+          "asyncUsageCount": 0,
+          "totalSales": {
+            "amount": "0.00"
+          },
+          "customerGets": {
+            "value": {
+              "amount": {
+                "amount": "10.00"
+              }
+            }
+          }
+        }
+      },
+      "userErrors": []
+    }
+  }
+}
