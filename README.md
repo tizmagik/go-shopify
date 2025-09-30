@@ -237,6 +237,34 @@ func ValidateWebhook(httpRequest *http.Request) (bool) {
 }
 ```
 
+#### Discounts (GraphQL Recommended)
+
+**⚠️ Important:** The REST Admin API for PriceRule and DiscountCode is deprecated as of October 1, 2024. Use the GraphQL Admin API instead.
+
+**Modern GraphQL Discount API:**
+```go
+// Create a percentage discount
+percentage := 0.20
+input := goshopify.DiscountCodeBasicInput{
+    Title: "Summer Sale",
+    Code:  "SUMMER20",
+    CustomerGets: &goshopify.DiscountCustomerGets{
+        Value: &goshopify.DiscountValue{
+            Percentage: &percentage,
+        },
+        Items: &goshopify.DiscountItems{All: true},
+    },
+}
+discount, err := client.DiscountGraphQL.CodeBasicCreate(ctx, input)
+
+// List discounts with pagination
+first := 10
+opts := goshopify.CodeDiscountNodesListOptions{First: &first}
+discounts, pagination, err := client.DiscountGraphQL.CodeDiscountNodesList(ctx, opts)
+```
+
+See the [GraphQL migration guide](https://shopify.dev/docs/apps/build/graphql/migrate) for more details.
+
 ## Develop and test
 
 `docker` and `docker-compose` must be installed
