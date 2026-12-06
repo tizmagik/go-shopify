@@ -14,10 +14,14 @@ const giftCardsBasePath = "gift_cards"
 // of the Shopify API.
 // See: https://shopify.dev/docs/api/admin-rest/2023-04/resources/gift-card
 type GiftCardService interface {
+	SearchWithPagination(ctx context.Context, options interface{}) ([]GiftCard, *Pagination, error)
+	Search(ctx context.Context, options interface{}) ([]GiftCard, error)
 	Get(context.Context, uint64) (*GiftCard, error)
 	Create(context.Context, GiftCard) (*GiftCard, error)
 	Update(context.Context, GiftCard) (*GiftCard, error)
 	List(context.Context) ([]GiftCard, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]GiftCard, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]GiftCard, error)
 	Disable(context.Context, uint64) (*GiftCard, error)
 	Count(context.Context, interface{}) (int, error)
 }
@@ -35,7 +39,7 @@ type GiftCard struct {
 	InitalValue    *decimal.Decimal `json:"initial_value,omitempty"`
 	Code           string           `json:"code,omitempty"`
 	Currency       string           `json:"currency,omitempty"`
-	CustomerId     *CustomerId      `json:"customer_id,omitempty"`
+	CustomerId     *uint64          `json:"customer_id,omitempty"`
 	CreatedAt      *time.Time       `json:"created_at,omitempty"`
 	DisabledAt     *time.Time       `json:"disabled_at,omitempty"`
 	ExpiresOn      string           `json:"expires_on,omitempty"`
@@ -46,10 +50,10 @@ type GiftCard struct {
 	TemplateSuffix string           `json:"template_suffix,omitempty"`
 	UserId         uint64           `json:"user_id,omitempty"`
 	UpdatedAt      *time.Time       `json:"updated_at,omitempty"`
-}
-
-type CustomerId struct {
-	CustomerId uint64 `json:"customer_id,omitempty"`
+	RecipientId    uint64           `json:"recipient_id,omitempty"`
+	Message        string           `json:"message,omitempty"`
+	SendOn         *OnlyDate        `json:"send_on,omitempty"`
+	Notify         *bool            `json:"notify,omitempty"`
 }
 
 // giftCardResource represents the result from the gift_cards/X.json endpoint
@@ -60,6 +64,12 @@ type GiftCardResource struct {
 // giftCardsResource represents the result from the gift_cards.json endpoint
 type GiftCardsResource struct {
 	GiftCards []GiftCard `json:"gift_cards"`
+}
+
+// GiftCardSearchOptions controls filtering and pagination.
+type GiftCardSearchOptions struct {
+	ListOptions
+	Query string `url:"query,omitempty"`
 }
 
 // Get retrieves a single gift cards
@@ -76,6 +86,30 @@ func (s *GiftCardServiceOp) List(ctx context.Context) ([]GiftCard, error) {
 	resource := new(GiftCardsResource)
 	err := s.client.Get(ctx, path, resource, nil)
 	return resource.GiftCards, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *GiftCardServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]GiftCard, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", giftCardsBasePath)
+	resource := new(GiftCardsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.GiftCards, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *GiftCardServiceOp) ListAll(ctx context.Context, options interface{}) ([]GiftCard, error) {
+	items := []GiftCard{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 // Create creates a gift card
@@ -109,4 +143,17 @@ func (s *GiftCardServiceOp) Disable(ctx context.Context, giftCardId uint64) (*Gi
 func (s *GiftCardServiceOp) Count(ctx context.Context, options interface{}) (int, error) {
 	path := fmt.Sprintf("%s/count.json", giftCardsBasePath)
 	return s.client.Count(ctx, path, options)
+}
+
+// Search searches gift cards using the supplied filters.
+func (s *GiftCardServiceOp) Search(ctx context.Context, options interface{}) ([]GiftCard, error) {
+	items, _, err := s.SearchWithPagination(ctx, options)
+	return items, err
+}
+
+// SearchWithPagination returns a page and its next/previous page options.
+func (s *GiftCardServiceOp) SearchWithPagination(ctx context.Context, options interface{}) ([]GiftCard, *Pagination, error) {
+	resource := new(GiftCardsResource)
+	pagination, err := s.client.ListWithPagination(ctx, "gift_cards/search.json", resource, options)
+	return resource.GiftCards, pagination, err
 }

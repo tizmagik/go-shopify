@@ -1,6 +1,10 @@
 package goshopify
 
 import (
+	"net/url"
+)
+
+import (
 	"context"
 	"fmt"
 )
@@ -9,7 +13,11 @@ import (
 // of the Shopify API.
 // See: https://shopify.dev/docs/api/admin-rest/latest/resources/customer_address
 type CustomerAddressService interface {
+	SetDefault(ctx context.Context, customerId, addressId uint64) (*CustomerAddress, error)
+	BulkDestroy(ctx context.Context, customerId uint64, addressIds []uint64) error
 	List(context.Context, uint64, interface{}) ([]CustomerAddress, error)
+	ListWithPagination(ctx context.Context, customerId uint64, options interface{}) ([]CustomerAddress, *Pagination, error)
+	ListAll(ctx context.Context, customerId uint64, options interface{}) ([]CustomerAddress, error)
 	Get(context.Context, uint64, uint64, interface{}) (*CustomerAddress, error)
 	Create(context.Context, uint64, CustomerAddress) (*CustomerAddress, error)
 	Update(context.Context, uint64, CustomerAddress) (*CustomerAddress, error)
@@ -40,7 +48,7 @@ type CustomerAddress struct {
 	ProvinceCode string `json:"province_code,omitempty"`
 	CountryCode  string `json:"country_code,omitempty"`
 	CountryName  string `json:"country_name,omitempty"`
-	Default      bool   `json:"default,omitempty"`
+	Default      *bool  `json:"default,omitempty"`
 }
 
 // CustomerAddressResoruce represents the result from the addresses/X.json endpoint
@@ -61,6 +69,30 @@ func (s *CustomerAddressServiceOp) List(ctx context.Context, customerId uint64, 
 	return resource.Addresses, err
 }
 
+// ListWithPagination returns one page and its next/previous page options.
+func (s *CustomerAddressServiceOp) ListWithPagination(ctx context.Context, customerId uint64, options interface{}) ([]CustomerAddress, *Pagination, error) {
+	path := fmt.Sprintf("%s/%d/addresses.json", customersBasePath, customerId)
+	resource := new(CustomerAddressesResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Addresses, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *CustomerAddressServiceOp) ListAll(ctx context.Context, customerId uint64, options interface{}) ([]CustomerAddress, error) {
+	items := []CustomerAddress{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, customerId, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
+}
+
 // Get address
 func (s *CustomerAddressServiceOp) Get(ctx context.Context, customerId, addressId uint64, options interface{}) (*CustomerAddress, error) {
 	path := fmt.Sprintf("%s/%d/addresses/%d.json", customersBasePath, customerId, addressId)
@@ -72,16 +104,16 @@ func (s *CustomerAddressServiceOp) Get(ctx context.Context, customerId, addressI
 // Create a new address for given customer
 func (s *CustomerAddressServiceOp) Create(ctx context.Context, customerId uint64, address CustomerAddress) (*CustomerAddress, error) {
 	path := fmt.Sprintf("%s/%d/addresses.json", customersBasePath, customerId)
-	wrappedData := CustomerAddressResource{Address: &address}
+	wrappedData := map[string]CustomerAddress{"address": address}
 	resource := new(CustomerAddressResource)
 	err := s.client.Post(ctx, path, wrappedData, resource)
 	return resource.Address, err
 }
 
-// Create a new address for given customer
+// Update an existing address for the given customer.
 func (s *CustomerAddressServiceOp) Update(ctx context.Context, customerId uint64, address CustomerAddress) (*CustomerAddress, error) {
 	path := fmt.Sprintf("%s/%d/addresses/%d.json", customersBasePath, customerId, address.Id)
-	wrappedData := CustomerAddressResource{Address: &address}
+	wrappedData := map[string]CustomerAddress{"address": address}
 	resource := new(CustomerAddressResource)
 	err := s.client.Put(ctx, path, wrappedData, resource)
 	return resource.Address, err
@@ -90,4 +122,22 @@ func (s *CustomerAddressServiceOp) Update(ctx context.Context, customerId uint64
 // Delete an existing address
 func (s *CustomerAddressServiceOp) Delete(ctx context.Context, customerId, addressId uint64) error {
 	return s.client.Delete(ctx, fmt.Sprintf("%s/%d/addresses/%d.json", customersBasePath, customerId, addressId))
+}
+
+// SetDefault sets the default address for a customer.
+func (s *CustomerAddressServiceOp) SetDefault(ctx context.Context, customerId, addressId uint64) (*CustomerAddress, error) {
+	var resource struct {
+		Address *CustomerAddress `json:"customer_address"`
+	}
+	err := s.client.Put(ctx, fmt.Sprintf("customers/%d/addresses/%d/default.json", customerId, addressId), nil, &resource)
+	return resource.Address, err
+}
+
+// BulkDestroy deletes the specified customer addresses.
+func (s *CustomerAddressServiceOp) BulkDestroy(ctx context.Context, customerId uint64, addressIds []uint64) error {
+	query := url.Values{"operation": {"destroy"}}
+	for _, id := range addressIds {
+		query.Add("address_ids[]", fmt.Sprint(id))
+	}
+	return s.client.Put(ctx, fmt.Sprintf("customers/%d/addresses/set.json?%s", customerId, query.Encode()), nil, nil)
 }

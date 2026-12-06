@@ -15,7 +15,10 @@ const (
 // collection endpoints of the Shopify API.
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/smartcollection
 type SmartCollectionService interface {
+	Order(ctx context.Context, collectionId uint64, options SmartCollectionOrderOptions) error
 	List(context.Context, interface{}) ([]SmartCollection, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]SmartCollection, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]SmartCollection, error)
 	Count(context.Context, interface{}) (int, error)
 	Get(context.Context, uint64, interface{}) (*SmartCollection, error)
 	Create(context.Context, SmartCollection) (*SmartCollection, error)
@@ -40,20 +43,22 @@ type Rule struct {
 
 // SmartCollection represents a Shopify smart collection.
 type SmartCollection struct {
-	Id             uint64      `json:"id"`
-	Handle         string      `json:"handle"`
-	Title          string      `json:"title"`
-	UpdatedAt      *time.Time  `json:"updated_at"`
-	BodyHTML       string      `json:"body_html"`
-	SortOrder      string      `json:"sort_order"`
-	TemplateSuffix string      `json:"template_suffix"`
-	Image          Image       `json:"image"`
-	Published      bool        `json:"published"`
-	PublishedAt    *time.Time  `json:"published_at"`
-	PublishedScope string      `json:"published_scope"`
-	Rules          []Rule      `json:"rules"`
-	Disjunctive    bool        `json:"disjunctive"`
-	Metafields     []Metafield `json:"metafields,omitempty"`
+	Id                uint64      `json:"id,omitempty"`
+	Handle            string      `json:"handle,omitempty"`
+	Title             string      `json:"title,omitempty"`
+	UpdatedAt         *time.Time  `json:"updated_at,omitempty"`
+	BodyHTML          *string     `json:"body_html,omitempty"`
+	SortOrder         string      `json:"sort_order,omitempty"`
+	TemplateSuffix    *string     `json:"template_suffix,omitempty"`
+	Image             *Image      `json:"image,omitempty"`
+	Published         *bool       `json:"published,omitempty"`
+	PublishedAt       *time.Time  `json:"published_at,omitempty"`
+	PublishedScope    string      `json:"published_scope,omitempty"`
+	Rules             []Rule      `json:"rules,omitempty"`
+	Disjunctive       *bool       `json:"disjunctive,omitempty"`
+	Metafields        []Metafield `json:"metafields,omitempty"`
+	AdminGraphqlApiId string      `json:"admin_graphql_api_id,omitempty"`
+	ProductsCount     int         `json:"products_count,omitempty"`
 }
 
 // SmartCollectionResource represents the result from the smart_collections/X.json endpoint
@@ -72,6 +77,30 @@ func (s *SmartCollectionServiceOp) List(ctx context.Context, options interface{}
 	resource := new(SmartCollectionsResource)
 	err := s.client.Get(ctx, path, resource, options)
 	return resource.Collections, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *SmartCollectionServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]SmartCollection, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", smartCollectionsBasePath)
+	resource := new(SmartCollectionsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Collections, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *SmartCollectionServiceOp) ListAll(ctx context.Context, options interface{}) ([]SmartCollection, error) {
+	items := []SmartCollection{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 // Count smart collections
@@ -146,4 +175,35 @@ func (s *SmartCollectionServiceOp) UpdateMetafield(ctx context.Context, smartCol
 func (s *SmartCollectionServiceOp) DeleteMetafield(ctx context.Context, smartCollectionId uint64, metafieldId uint64) error {
 	metafieldService := &MetafieldServiceOp{client: s.client, resource: smartCollectionsResourceName, resourceId: smartCollectionId}
 	return metafieldService.Delete(ctx, metafieldId)
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *SmartCollectionServiceOp) ListMetafieldsWithPagination(ctx context.Context, smartCollectionId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: smartCollectionsResourceName, resourceId: smartCollectionId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *SmartCollectionServiceOp) ListMetafieldsAll(ctx context.Context, smartCollectionId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: smartCollectionsResourceName, resourceId: smartCollectionId}
+	return metafieldService.ListAll(ctx, options)
+}
+
+// SmartCollectionOrderOptions selects a sort order or a manual product order.
+type SmartCollectionOrderOptions struct {
+	SortOrder string `url:"sort_order,omitempty"`
+	// A non-nil empty slice clears the existing manual product order.
+	Products []uint64 `url:"products[],omitempty"`
+}
+
+// Order sets a smart collection's sort order or manual product order.
+func (s *SmartCollectionServiceOp) Order(ctx context.Context, collectionId uint64, options SmartCollectionOrderOptions) error {
+	var data interface{}
+	if options.Products != nil && len(options.Products) == 0 {
+		// Query encoding omits empty slices, so send an explicit JSON array.
+		data = struct {
+			Products []uint64 `json:"products"`
+		}{Products: options.Products}
+	}
+	return s.client.CreateAndDo(ctx, "PUT", fmt.Sprintf("smart_collections/%d/order.json", collectionId), data, options, nil)
 }

@@ -1,6 +1,7 @@
 package goshopify
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -68,13 +69,13 @@ func (c *OnlyDate) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (c *OnlyDate) MarshalJSON() ([]byte, error) {
+func (c OnlyDate) MarshalJSON() ([]byte, error) {
 	return []byte(c.String()), nil
 }
 
-// It seems shopify accepts both the date with double-quotes and without them, so we just stick to the double-quotes for now.
+// EncodeValues encodes the date as YYYY-MM-DD without JSON quotes.
 func (c *OnlyDate) EncodeValues(key string, v *url.Values) error {
-	v.Add(key, c.String())
+	v.Add(key, c.Format("2006-01-02"))
 	return nil
 }
 
@@ -84,4 +85,32 @@ func (c *OnlyDate) String() string {
 
 func TimePtr(v time.Time) *time.Time {
 	return &v
+}
+
+// BoolPtr returns a pointer for an optional boolean request field.
+func BoolPtr(v bool) *bool { return &v }
+
+// stringOrNumber preserves the text of fields Shopify can send as a string or a JSON number.
+type stringOrNumber string
+
+func (s *stringOrNumber) UnmarshalJSON(data []byte) error {
+	if data[0] == '"' {
+		return json.Unmarshal(data, (*string)(s))
+	}
+	var n json.Number
+	if err := json.Unmarshal(data, &n); err != nil {
+		return err
+	}
+	*s = stringOrNumber(n)
+	return nil
+}
+
+// IntPtr returns a pointer to an integer, including zero.
+func IntPtr(v int) *int { return &v }
+
+func tagsForWrite(tags string, explicit bool) *string {
+	if tags == "" && !explicit {
+		return nil
+	}
+	return &tags
 }

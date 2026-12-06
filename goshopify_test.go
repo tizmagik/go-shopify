@@ -390,13 +390,13 @@ func TestRetry(t *testing.T) {
 	}{
 		{ // no retries
 			relPath:  "foo/1",
-			retries:  1,
+			retries:  0,
 			expected: &MyStruct{Foo: "bar"},
 			responder: func(req *http.Request) (*http.Response, error) {
 				return httpmock.NewStringResponse(http.StatusOK, `{"foo": "bar"}`), nil
 			},
 		},
-		{ // 2 retries rate limited, 3 succeeds
+		{ // 3 retries rate limited, 4th attempt succeeds
 			relPath:  "foo/2",
 			retries:  maxRetries,
 			expected: &MyStruct{Foo: "bar"},
@@ -427,7 +427,7 @@ func TestRetry(t *testing.T) {
 				return resp, nil
 			},
 		},
-		{ // 2 retries 503, 3 succeeds
+		{ // 3 retries 503, 4th attempt succeeds
 			relPath:  "foo/4",
 			retries:  maxRetries,
 			expected: &MyStruct{Foo: "bar"},
@@ -453,7 +453,8 @@ func TestRetry(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		retries = c.retries
+		retries = c.retries + 1
+		client.retries = c.retries
 		httpmock.RegisterResponder("GET", fmt.Sprintf(urlFormat, c.relPath), c.responder)
 		body := new(MyStruct)
 		req, err := client.NewRequest(context.Background(), "GET", c.relPath, nil, nil)
@@ -463,8 +464,9 @@ func TestRetry(t *testing.T) {
 
 		err = client.Do(req, body)
 
-		if client.attempts != c.retries {
-			t.Errorf("Do(): attempts do not match retries %#v, actual %#v", client.attempts, c.retries)
+		attempts := httpmock.GetCallCountInfo()["GET "+fmt.Sprintf(urlFormat, c.relPath)]
+		if attempts != c.retries+1 {
+			t.Errorf("Do(): got %d attempts, want %d", attempts, c.retries+1)
 		}
 
 		if err != nil {
@@ -942,6 +944,7 @@ func TestDoRateLimit(t *testing.T) {
 			}
 			req, _ := client.NewRequest(context.Background(), "GET", c.url, nil, nil)
 			err := client.Do(req, reqBody)
+			limits := client.RateLimits()
 
 			if err != nil {
 				if e, ok := err.(*url.Error); ok {
@@ -953,8 +956,8 @@ func TestDoRateLimit(t *testing.T) {
 				if !reflect.DeepEqual(err, c.expected) {
 					t.Errorf("Do(): expected error %#v, actual %#v", c.expected, err)
 				}
-			} else if err == nil && !reflect.DeepEqual(client.RateLimits, c.expected) {
-				t.Errorf("%s: expected %#v, actual %#v", c.description, c.expected, client.RateLimits)
+			} else if err == nil && !reflect.DeepEqual(limits, c.expected) {
+				t.Errorf("%s: expected %#v, actual %#v", c.description, c.expected, limits)
 			}
 		})
 	}
@@ -992,5 +995,83 @@ func TestListWithPagination(t *testing.T) {
 	}
 	if pagination.PreviousPageOptions.PageInfo != "123" {
 		t.Fatalf("Expected prev page: %s   got: %s", "123", pagination.PreviousPageOptions.PageInfo)
+	}
+}
+
+func TestThrottledResponseHeaders(t *testing.T) {
+	for _, body := range []string{"Too Many Requests", `{"errors":"slow down"}`, ""} {
+		transport := bodyLifecycleTransport(func(r *http.Request) (*http.Response, error) {
+			resp := httpmock.NewStringResponse(http.StatusTooManyRequests, body)
+			resp.Header.Set("Retry-After", "1.5")
+			resp.Header.Set("X-Shopify-Shop-Api-Call-Limit", "40/40")
+			return resp, nil
+		})
+		c := MustNewClient(App{}, "test", "", WithHTTPClient(&http.Client{Transport: transport}))
+		err := c.Get(context.Background(), "products.json", nil, nil)
+		var throttled RateLimitError
+		if !errors.As(err, &throttled) || throttled.RetryAfter != 2 {
+			t.Fatalf("body %q: got %v", body, err)
+		}
+		want := RateLimitInfo{RequestCount: 40, BucketSize: 40, RetryAfterSeconds: 1.5}
+		if got := c.RateLimits(); got != want {
+			t.Fatalf("body %q: limits = %+v, want %+v", body, got, want)
+		}
+	}
+}
+
+func TestPlainTextThrottleRetries(t *testing.T) {
+	calls := 0
+	transport := bodyLifecycleTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			return httpmock.NewStringResponse(429, "Too Many Requests"), nil
+		}
+		return httpmock.NewStringResponse(200, "{}"), nil
+	})
+	c := MustNewClient(App{}, "test", "", WithRetry(1), WithHTTPClient(&http.Client{Transport: transport}))
+	if err := c.Get(context.Background(), "products.json", nil, nil); err != nil || calls != 2 {
+		t.Fatalf("calls=%d, error=%v", calls, err)
+	}
+}
+
+func TestServiceUnavailableRetryByMethod(t *testing.T) {
+	for _, tc := range []struct {
+		method string
+		calls  int
+	}{
+		{"GET", 2}, {"HEAD", 2}, {"OPTIONS", 2}, {"POST", 1}, {"PUT", 1}, {"PATCH", 1}, {"DELETE", 1},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			calls := 0
+			transport := bodyLifecycleTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if calls == 1 {
+					return httpmock.NewStringResponse(503, ""), nil
+				}
+				return httpmock.NewStringResponse(200, ""), nil
+			})
+			c := MustNewClient(App{}, "test", "", WithRetry(1), WithHTTPClient(&http.Client{Transport: transport}))
+			err := c.CreateAndDo(context.Background(), tc.method, "orders.json", nil, nil, nil)
+			if calls != tc.calls {
+				t.Fatalf("calls = %d, want %d", calls, tc.calls)
+			}
+			if tc.calls == 1 {
+				var apiErr ResponseError
+				if !errors.As(err, &apiErr) || apiErr.Status != 503 {
+					t.Fatalf("expected HTTP 503, got %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestResponseErrorPreservesOtherFieldErrors(t *testing.T) {
+	body := `{"errors":{"email":null,"name":["required"]}}`
+	err := CheckResponseError(httpmock.NewStringResponse(422, body))
+	var response ResponseError
+	if !errors.As(err, &response) || response.Status != 422 || response.Message != "name: required" || !reflect.DeepEqual(response.Errors, []string{"name: required"}) {
+		t.Fatalf("unexpected response error: %#v", err)
 	}
 }

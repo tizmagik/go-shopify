@@ -1,6 +1,7 @@
 package goshopify
 
 import (
+	"encoding/json"
 	"net/url"
 	"testing"
 	"time"
@@ -113,9 +114,11 @@ func TestOnlyDateMarshal(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		actual, _ := c.in.MarshalJSON()
-		if string(actual) != c.expected {
-			t.Errorf("MarshalJSON(%s): expected %s, actual %s", c.in.String(), c.expected, string(actual))
+		for _, value := range []interface{}{c.in, &c.in} {
+			data, err := json.Marshal(value)
+			if err != nil || string(data) != c.expected {
+				t.Errorf("%T: got %s (%v), want %s", value, data, err, c.expected)
+			}
 		}
 	}
 }
@@ -144,8 +147,8 @@ func TestOnlyDateEncode(t *testing.T) {
 		in       OnlyDate
 		expected string
 	}{
-		{OnlyDate{time.Date(2023, 03, 31, 0, 0, 0, 0, time.Local)}, "\"2023-03-31\""},
-		{OnlyDate{}, "\"0001-01-01\""},
+		{OnlyDate{time.Date(2023, 03, 31, 0, 0, 0, 0, time.Local)}, "2023-03-31"},
+		{OnlyDate{}, "0001-01-01"},
 	}
 
 	for _, c := range cases {
@@ -153,6 +156,9 @@ func TestOnlyDateEncode(t *testing.T) {
 		_ = c.in.EncodeValues("date", &urlVal)
 		if urlVal.Get("date") != c.expected {
 			t.Errorf("EncodeValues(%s): expected %s, actual %s", c.in.String(), c.expected, urlVal.Get("date"))
+		}
+		if got := urlVal.Encode(); got != "date="+c.expected {
+			t.Errorf("encoded query = %q, want %q", got, "date="+c.expected)
 		}
 	}
 }

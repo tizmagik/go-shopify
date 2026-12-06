@@ -3,6 +3,8 @@ package goshopify
 import (
 	"context"
 	"math"
+	"net/http"
+	"regexp"
 	"time"
 )
 
@@ -63,6 +65,10 @@ type graphQLErrorLocation struct {
 	Column int `json:"column"`
 }
 
+// This client sends no operationName, so Shopify can execute only a single operation.
+// Retry a POST only when its first definition explicitly identifies a read query.
+var graphQLReadQuery = regexp.MustCompile(`^(?:[\s,\x{FEFF}]|#[^\r\n]*[\r\n])*(?:query\b|\{)`)
+
 // Query creates a graphql query against the Shopify API
 // the "data" portion of the response is unmarshalled into resp
 func (s *GraphQLServiceOp) Query(ctx context.Context, q string, vars, resp interface{}) error {
@@ -74,24 +80,23 @@ func (s *GraphQLServiceOp) Query(ctx context.Context, q string, vars, resp inter
 		Variables: vars,
 	}
 
-	attempts := 0
+	retry := s.client.retryPolicy(graphQLReadQuery.MatchString(q))
 
 	for {
 		gr := graphQLResponse{
 			Data: resp,
 		}
 
-		err := s.client.Post(ctx, "graphql.json", data, &gr)
-
-		// internal attempts count towards outer total
-		attempts += 1
+		_, err := s.client.createAndDoGetHeaders(ctx, http.MethodPost, "graphql.json", data, nil, &gr, retry)
 
 		var retryAfterSecs float64
 
 		if gr.Extensions != nil {
 			retryAfterSecs = gr.Extensions.Cost.RetryAfterSeconds()
-			s.client.RateLimits.GraphQLCost = &gr.Extensions.Cost
-			s.client.RateLimits.RetryAfterSeconds = retryAfterSecs
+			s.client.rateLimitsMu.Lock()
+			s.client.rateLimits.GraphQLCost = &gr.Extensions.Cost
+			s.client.rateLimits.RetryAfterSeconds = retryAfterSecs
+			s.client.rateLimitsMu.Unlock()
 		}
 
 		if len(gr.Errors) > 0 {
@@ -100,7 +105,7 @@ func (s *GraphQLServiceOp) Query(ctx context.Context, q string, vars, resp inter
 
 			for _, err := range gr.Errors {
 				if err.Extensions != nil && err.Extensions.Code == graphQLErrorCodeThrottled {
-					if attempts >= s.client.retries {
+					if retry.remaining <= 0 {
 						return RateLimitError{
 							RetryAfter: int(math.Ceil(retryAfterSecs)),
 							ResponseError: ResponseError{
@@ -120,7 +125,10 @@ func (s *GraphQLServiceOp) Query(ctx context.Context, q string, vars, resp inter
 			if doRetry {
 				wait := time.Duration(math.Ceil(retryAfterSecs)) * time.Second
 				s.client.log.Debugf("rate limited waiting %s", wait.String())
-				time.Sleep(wait)
+				if err := waitForRetry(ctx, wait); err != nil {
+					return err
+				}
+				retry.remaining--
 				continue
 			}
 

@@ -2,7 +2,12 @@ package goshopify
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -18,6 +23,8 @@ const (
 // See: https://shopify.dev/docs/api/admin-rest/latest/resources/draftorder
 type DraftOrderService interface {
 	List(context.Context, interface{}) ([]DraftOrder, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]DraftOrder, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]DraftOrder, error)
 	Count(context.Context, interface{}) (int, error)
 	Get(context.Context, uint64, interface{}) (*DraftOrder, error)
 	Create(context.Context, DraftOrder) (*DraftOrder, error)
@@ -55,7 +62,7 @@ type DraftOrder struct {
 	Tags            string           `json:"tags,omitempty"`
 	TaxLines        []TaxLine        `json:"tax_lines,omitempty"`
 	AppliedDiscount *AppliedDiscount `json:"applied_discount,omitempty"`
-	TaxesIncluded   bool             `json:"taxes_included,omitempty"`
+	TaxesIncluded   *bool            `json:"taxes_included,omitempty"`
 	TotalTax        string           `json:"total_tax,omitempty"`
 	TaxExempt       *bool            `json:"tax_exempt,omitempty"`
 	TotalPrice      string           `json:"total_price,omitempty"`
@@ -65,7 +72,26 @@ type DraftOrder struct {
 	UpdatedAt       *time.Time       `json:"updated_at,omitempty"`
 	Status          string           `json:"status,omitempty"`
 	// only in request to flag using the customer's default address
-	UseCustomerDefaultAddress bool `json:"use_customer_default_address,omitempty"`
+	UseCustomerDefaultAddress *bool `json:"use_customer_default_address,omitempty"`
+
+	PaymentTerms                 *PaymentTerms `json:"payment_terms,omitempty"`
+	SourceName                   string        `json:"source_name,omitempty"`
+	AdminGraphqlApiId            string        `json:"admin_graphql_api_id,omitempty"`
+	AllowDiscountCodesInCheckout *bool         `json:"allow_discount_codes_in_checkout?,omitempty"`
+	AmountDueLaterSet            *AmountSet    `json:"amount_due_later_set,omitempty"`
+	AmountDueNowSet              *AmountSet    `json:"amount_due_now_set,omitempty"`
+	ApiClientId                  uint64        `json:"api_client_id,omitempty"`
+	B2B                          *bool         `json:"b2b?,omitempty"`
+	CreatedOnApiVersionHandle    string        `json:"created_on_api_version_handle,omitempty"`
+	PresentmentCurrency          string        `json:"presentment_currency,omitempty"`
+	SubtotalPriceSet             *AmountSet    `json:"subtotal_price_set,omitempty"`
+	TotalAdditionalFeesSet       *AmountSet    `json:"total_additional_fees_set,omitempty"`
+	TotalDiscountsSet            *AmountSet    `json:"total_discounts_set,omitempty"`
+	TotalDutiesSet               *AmountSet    `json:"total_duties_set,omitempty"`
+	TotalLineItemsPriceSet       *AmountSet    `json:"total_line_items_price_set,omitempty"`
+	TotalPriceSet                *AmountSet    `json:"total_price_set,omitempty"`
+	TotalShippingPriceSet        *AmountSet    `json:"total_shipping_price_set,omitempty"`
+	TotalTaxSet                  *AmountSet    `json:"total_tax_set,omitempty"`
 }
 
 // AppliedDiscount is the discount applied to the line item or the draft order object.
@@ -98,34 +124,45 @@ type DraftOrderInvoiceResource struct {
 	DraftOrderInvoice *DraftOrderInvoice `json:"draft_order_invoice,omitempty"`
 }
 
+// DraftOrderStatus is a status used to filter draft orders.
+type DraftOrderStatus string
+
+const (
+	DraftOrderStatusOpen        DraftOrderStatus = "open"
+	DraftOrderStatusInvoiceSent DraftOrderStatus = "invoice_sent"
+	DraftOrderStatusCompleted   DraftOrderStatus = "completed"
+)
+
 // DraftOrderListOptions represents the possible options that can be used
 // to further query the list draft orders endpoint
 type DraftOrderListOptions struct {
-	Fields       string      `url:"fields,omitempty"`
-	Limit        int         `url:"limit,omitempty"`
-	SinceId      uint64      `url:"since_id,omitempty"`
-	UpdatedAtMin *time.Time  `url:"updated_at_min,omitempty"`
-	UpdatedAtMax *time.Time  `url:"updated_at_max,omitempty"`
-	Ids          string      `url:"ids,omitempty"`
-	Status       OrderStatus `url:"status,omitempty"`
+	Fields       string           `url:"fields,omitempty"`
+	Limit        int              `url:"limit,omitempty"`
+	SinceId      uint64           `url:"since_id,omitempty"`
+	UpdatedAtMin *time.Time       `url:"updated_at_min,omitempty"`
+	UpdatedAtMax *time.Time       `url:"updated_at_max,omitempty"`
+	Ids          string           `url:"ids,omitempty"`
+	Status       DraftOrderStatus `url:"status,omitempty"`
 }
 
 // DraftOrderCountOptions represents the possible options to the count draft orders endpoint
 type DraftOrderCountOptions struct {
-	Fields  string      `url:"fields,omitempty"`
-	Limit   int         `url:"limit,omitempty"`
-	SinceId uint64      `url:"since_id,omitempty"`
-	Ids     string      `url:"ids,omitempty"`
-	Status  OrderStatus `url:"status,omitempty"`
+	SinceId      uint64           `url:"since_id,omitempty"`
+	Status       DraftOrderStatus `url:"status,omitempty"`
+	UpdatedAtMin *time.Time       `url:"updated_at_min,omitempty"`
+	UpdatedAtMax *time.Time       `url:"updated_at_max,omitempty"`
+	// Deprecated: Shopify does not document fields for draft order counts.
+	Fields string `url:"fields,omitempty"`
+	// Deprecated: Shopify does not document limit for draft order counts.
+	Limit int `url:"limit,omitempty"`
+	// Deprecated: Shopify does not document ids for draft order counts.
+	Ids string `url:"ids,omitempty"`
 }
 
 // Create draft order
 func (s *DraftOrderServiceOp) Create(ctx context.Context, draftOrder DraftOrder) (*DraftOrder, error) {
 	path := fmt.Sprintf("%s.json", draftOrdersBasePath)
-	wrappedData := DraftOrderResource{DraftOrder: &draftOrder}
-	resource := new(DraftOrderResource)
-	err := s.client.Post(ctx, path, wrappedData, resource)
-	return resource.DraftOrder, err
+	return s.write(ctx, http.MethodPost, path, draftOrder)
 }
 
 // List draft orders
@@ -134,6 +171,30 @@ func (s *DraftOrderServiceOp) List(ctx context.Context, options interface{}) ([]
 	resource := new(DraftOrdersResource)
 	err := s.client.Get(ctx, path, resource, options)
 	return resource.DraftOrders, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *DraftOrderServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]DraftOrder, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", draftOrdersBasePath)
+	resource := new(DraftOrdersResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.DraftOrders, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *DraftOrderServiceOp) ListAll(ctx context.Context, options interface{}) ([]DraftOrder, error) {
+	items := []DraftOrder{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 // Count draft orders
@@ -168,10 +229,7 @@ func (s *DraftOrderServiceOp) Get(ctx context.Context, draftOrderId uint64, opti
 // Update draft order
 func (s *DraftOrderServiceOp) Update(ctx context.Context, draftOrder DraftOrder) (*DraftOrder, error) {
 	path := fmt.Sprintf("%s/%d.json", draftOrdersBasePath, draftOrder.Id)
-	wrappedData := DraftOrderResource{DraftOrder: &draftOrder}
-	resource := new(DraftOrderResource)
-	err := s.client.Put(ctx, path, wrappedData, resource)
-	return resource.DraftOrder, err
+	return s.write(ctx, http.MethodPut, path, draftOrder)
 }
 
 // Complete draft order
@@ -216,4 +274,68 @@ func (s *DraftOrderServiceOp) UpdateMetafield(ctx context.Context, draftOrderId 
 func (s *DraftOrderServiceOp) DeleteMetafield(ctx context.Context, draftOrderId uint64, metafieldId uint64) error {
 	metafieldService := &MetafieldServiceOp{client: s.client, resource: draftOrdersResourceName, resourceId: draftOrderId}
 	return metafieldService.Delete(ctx, metafieldId)
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *DraftOrderServiceOp) ListMetafieldsWithPagination(ctx context.Context, draftOrderId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: draftOrdersResourceName, resourceId: draftOrderId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *DraftOrderServiceOp) ListMetafieldsAll(ctx context.Context, draftOrderId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: draftOrdersResourceName, resourceId: draftOrderId}
+	return metafieldService.ListAll(ctx, options)
+}
+
+// Shopify can accept the write before shipping and taxes are ready. Only poll
+// with GET after acceptance, since repeating the write can create a second draft.
+func (s *DraftOrderServiceOp) write(ctx context.Context, method, endpoint string, draft DraftOrder) (*DraftOrder, error) {
+	c := s.client
+	req, err := c.NewRequest(ctx, method, path.Join(c.pathPrefix, endpoint), DraftOrderResource{DraftOrder: &draft}, nil)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		resp, body, err := c.doRequest(req, c.retryPolicy(req.Method == http.MethodGet), c.recordRateLimitHeaders)
+		if err != nil {
+			if req.Method == http.MethodGet {
+				return nil, fmt.Errorf("draft order write accepted, polling failed: %w", err)
+			}
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusAccepted {
+			var result DraftOrderResource
+			if err := json.Unmarshal(body, &result); err != nil {
+				return nil, err
+			}
+			if result.DraftOrder == nil {
+				return nil, fmt.Errorf("draft order write accepted, but %s response contains no draft_order", req.Method)
+			}
+			return result.DraftOrder, nil
+		}
+		location := resp.Header.Get("Location")
+		if location == "" && req.Method != http.MethodGet {
+			return nil, fmt.Errorf("draft order write accepted without a polling location")
+		}
+		target, err := req.URL.Parse(location)
+		if err != nil || target.User != nil || target.Scheme != c.baseURL.Scheme || !strings.EqualFold(target.Host, c.baseURL.Host) {
+			return nil, fmt.Errorf("draft order write accepted with invalid polling location")
+		}
+		delay := time.Second
+		if h := resp.Header.Get("Retry-After"); h != "" {
+			seconds, err := strconv.ParseUint(h, 10, 32)
+			if err != nil {
+				return nil, fmt.Errorf("draft order write accepted with invalid Retry-After: %w", err)
+			}
+			delay = time.Duration(seconds) * time.Second
+		}
+		if err := waitForRetry(ctx, delay); err != nil {
+			return nil, fmt.Errorf("draft order write accepted, polling interrupted: %w", err)
+		}
+		req, err = c.NewRequest(ctx, http.MethodGet, target.String(), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
 }

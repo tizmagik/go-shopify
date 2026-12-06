@@ -3,7 +3,9 @@ package goshopify
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,7 +104,7 @@ func TestDraftOrderUpdate(t *testing.T) {
 	draftOrder := DraftOrder{
 		Id:            1,
 		Note:          "slow order",
-		TaxesIncluded: true,
+		TaxesIncluded: BoolPtr(true),
 	}
 
 	d, err := client.DraftOrder.Update(context.Background(), draftOrder)
@@ -139,7 +141,7 @@ func TestDraftOrderCount(t *testing.T) {
 		t.Errorf("DraftOrder.Count returned %d, expected %d", cnt, expected)
 	}
 
-	status := OrderStatusOpen
+	status := DraftOrderStatusOpen
 	cnt, err = client.DraftOrder.Count(context.Background(), DraftOrderCountOptions{Status: status})
 	if err != nil {
 		t.Errorf("DraftOrder.Count returned an error: %v", err)
@@ -176,7 +178,7 @@ func TestDraftOrderListOptions(t *testing.T) {
 	params := map[string]string{
 		"fields": "id,name",
 		"limit":  "250",
-		"status": "any",
+		"status": "invoice_sent",
 	}
 	httpmock.RegisterResponderWithQuery(
 		"GET",
@@ -186,7 +188,7 @@ func TestDraftOrderListOptions(t *testing.T) {
 
 	options := DraftOrderListOptions{
 		Limit:  250,
-		Status: OrderStatusAny,
+		Status: DraftOrderStatusInvoiceSent,
 		Fields: "id,name",
 	}
 
@@ -405,4 +407,108 @@ func TestDraftOrderDeleteMetafield(t *testing.T) {
 	if err != nil {
 		t.Errorf("Order.DeleteMetafield() returned error: %v", err)
 	}
+}
+
+func TestDraftOrderStatusFilters(t *testing.T) {
+	setup()
+	defer teardown()
+	for _, status := range []DraftOrderStatus{DraftOrderStatusOpen, DraftOrderStatusInvoiceSent, DraftOrderStatusCompleted} {
+		for _, count := range []bool{false, true} {
+			path, body := "draft_orders.json", `{"draft_orders":[]}`
+			if count {
+				path, body = "draft_orders/count.json", `{"count":0}`
+			}
+			httpmock.RegisterResponderWithQuery("GET", fmt.Sprintf("https://fooshop.myshopify.com/%s/%s", client.pathPrefix, path), map[string]string{"status": string(status)}, httpmock.NewStringResponder(200, body))
+			var err error
+			if count {
+				_, err = client.DraftOrder.Count(context.Background(), DraftOrderCountOptions{Status: status})
+			} else {
+				_, err = client.DraftOrder.List(context.Background(), DraftOrderListOptions{Status: status})
+			}
+			if err != nil {
+				t.Fatalf("status %s, count %t: %v", status, count, err)
+			}
+		}
+	}
+}
+
+func TestDraftOrderCountDateFilters(t *testing.T) {
+	setup()
+	defer teardown()
+	min := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	max := min.Add(24 * time.Hour)
+	httpmock.RegisterResponderWithQuery("GET", fmt.Sprintf("https://fooshop.myshopify.com/%s/draft_orders/count.json", client.pathPrefix), map[string]string{"since_id": "42", "status": "completed", "updated_at_min": min.Format(time.RFC3339), "updated_at_max": max.Format(time.RFC3339)}, httpmock.NewStringResponder(200, `{"count":3}`))
+	got, err := client.DraftOrder.Count(context.Background(), DraftOrderCountOptions{SinceId: 42, Status: DraftOrderStatusCompleted, UpdatedAtMin: &min, UpdatedAtMax: &max})
+	if err != nil || got != 3 {
+		t.Fatalf("Count = %d, %v; want 3, nil", got, err)
+	}
+}
+
+func TestDraftOrderPollAcceptedWrites(t *testing.T) {
+	for _, method := range []string{"POST", "PUT"} {
+		t.Run(method, func(t *testing.T) {
+			setup()
+			defer teardown()
+			endpoint := fmt.Sprintf("https://fooshop.myshopify.com/admin/api/%s/draft_orders", testApiVersion)
+			writeURL := endpoint + ".json"
+			if method == "PUT" {
+				writeURL = endpoint + "/7.json"
+			}
+			httpmock.RegisterResponder(method, writeURL, func(*http.Request) (*http.Response, error) {
+				r := httpmock.NewStringResponse(202, "")
+				r.Header.Set("Location", endpoint+"/7.json")
+				r.Header.Set("Retry-After", "0")
+				return r, nil
+			})
+			polls := 0
+			httpmock.RegisterResponder("GET", endpoint+"/7.json", func(*http.Request) (*http.Response, error) {
+				polls++
+				if polls == 1 {
+					r := httpmock.NewStringResponse(202, "")
+					r.Header.Set("Retry-After", "0")
+					return r, nil
+				}
+				return httpmock.NewStringResponse(200, `{"draft_order":{"id":7}}`), nil
+			})
+			var result *DraftOrder
+			var err error
+			if method == "POST" {
+				result, err = client.DraftOrder.Create(context.Background(), DraftOrder{})
+			} else {
+				result, err = client.DraftOrder.Update(context.Background(), DraftOrder{Id: 7})
+			}
+			if err != nil || result == nil || result.Id != 7 || polls != 2 {
+				t.Fatalf("result=%v polls=%d err=%v", result, polls, err)
+			}
+		})
+	}
+}
+
+func TestDraftOrderWriteMissingDraft(t *testing.T) {
+	setup()
+	defer teardown()
+	endpoint := fmt.Sprintf("https://fooshop.myshopify.com/%s/draft_orders", client.pathPrefix)
+	ctx := context.Background()
+
+	t.Run("create accepted then null draft", func(t *testing.T) {
+		httpmock.RegisterResponder("POST", endpoint+".json", func(*http.Request) (*http.Response, error) {
+			resp := httpmock.NewStringResponse(http.StatusAccepted, "")
+			resp.Header.Set("Location", endpoint+"/7.json")
+			resp.Header.Set("Retry-After", "0")
+			return resp, nil
+		})
+		httpmock.RegisterResponder("GET", endpoint+"/7.json", httpmock.NewStringResponder(200, `{"draft_order":null}`))
+		draft, err := client.DraftOrder.Create(ctx, DraftOrder{})
+		if draft != nil || err == nil || !strings.Contains(err.Error(), "no draft_order") {
+			t.Fatalf("Create returned draft=%v, err=%v", draft, err)
+		}
+	})
+
+	t.Run("update missing draft", func(t *testing.T) {
+		httpmock.RegisterResponder("PUT", endpoint+"/7.json", httpmock.NewStringResponder(200, `{}`))
+		draft, err := client.DraftOrder.Update(ctx, DraftOrder{Id: 7})
+		if draft != nil || err == nil || !strings.Contains(err.Error(), "no draft_order") {
+			t.Fatalf("Update returned draft=%v, err=%v", draft, err)
+		}
+	})
 }

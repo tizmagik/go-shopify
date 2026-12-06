@@ -45,6 +45,22 @@ type Payout struct {
 	Currency string          `json:"currency,omitempty"`
 	Amount   decimal.Decimal `json:"amount,omitempty"`
 	Status   PayoutStatus    `json:"status,omitempty"`
+
+	Summary *PayoutSummary `json:"summary,omitempty"`
+}
+
+// PayoutSummary contains the fees and gross amounts included in a payout.
+type PayoutSummary struct {
+	AdjustmentsFeeAmount      *decimal.Decimal `json:"adjustments_fee_amount,omitempty"`
+	AdjustmentsGrossAmount    *decimal.Decimal `json:"adjustments_gross_amount,omitempty"`
+	ChargesFeeAmount          *decimal.Decimal `json:"charges_fee_amount,omitempty"`
+	ChargesGrossAmount        *decimal.Decimal `json:"charges_gross_amount,omitempty"`
+	RefundsFeeAmount          *decimal.Decimal `json:"refunds_fee_amount,omitempty"`
+	RefundsGrossAmount        *decimal.Decimal `json:"refunds_gross_amount,omitempty"`
+	ReservedFundsFeeAmount    *decimal.Decimal `json:"reserved_funds_fee_amount,omitempty"`
+	ReservedFundsGrossAmount  *decimal.Decimal `json:"reserved_funds_gross_amount,omitempty"`
+	RetriedPayoutsFeeAmount   *decimal.Decimal `json:"retried_payouts_fee_amount,omitempty"`
+	RetriedPayoutsGrossAmount *decimal.Decimal `json:"retried_payouts_gross_amount,omitempty"`
 }
 
 type PayoutStatus string
@@ -79,24 +95,14 @@ func (s *PayoutsServiceOp) List(ctx context.Context, options interface{}) ([]Pay
 // ListAll Lists all payouts, iterating over pages
 func (s *PayoutsServiceOp) ListAll(ctx context.Context, options interface{}) ([]Payout, error) {
 	collector := []Payout{}
-
-	for {
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
 		entities, pagination, err := s.ListWithPagination(ctx, options)
-
-		if err != nil {
-			return collector, err
+		if err == nil {
+			collector = append(collector, entities...)
 		}
-
-		collector = append(collector, entities...)
-
-		if pagination.NextPageOptions == nil {
-			break
-		}
-
-		options = pagination.NextPageOptions
-	}
-
-	return collector, nil
+		return pagination, err
+	})
+	return collector, err
 }
 
 func (s *PayoutsServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]Payout, *Pagination, error) {

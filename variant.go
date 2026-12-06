@@ -18,6 +18,8 @@ const (
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/product-variant
 type VariantService interface {
 	List(context.Context, uint64, interface{}) ([]Variant, error)
+	ListWithPagination(ctx context.Context, productId uint64, options interface{}) ([]Variant, *Pagination, error)
+	ListAll(ctx context.Context, productId uint64, options interface{}) ([]Variant, error)
 	Count(context.Context, uint64, interface{}) (int, error)
 	Get(context.Context, uint64, interface{}) (*Variant, error)
 	Create(context.Context, uint64, Variant) (*Variant, error)
@@ -68,7 +70,7 @@ type Variant struct {
 	Option3              string                 `json:"option3,omitempty"`
 	CreatedAt            *time.Time             `json:"created_at,omitempty"`
 	UpdatedAt            *time.Time             `json:"updated_at,omitempty"`
-	Taxable              bool                   `json:"taxable,omitempty"`
+	Taxable              *bool                  `json:"taxable,omitempty"`
 	TaxCode              string                 `json:"tax_code,omitempty"`
 	Barcode              string                 `json:"barcode,omitempty"`
 	ImageId              uint64                 `json:"image_id,omitempty"`
@@ -76,10 +78,13 @@ type Variant struct {
 	Weight               *decimal.Decimal       `json:"weight,omitempty"`
 	WeightUnit           string                 `json:"weight_unit,omitempty"`
 	OldInventoryQuantity int                    `json:"old_inventory_quantity,omitempty"`
-	RequireShipping      bool                   `json:"requires_shipping"`
+	RequireShipping      *bool                  `json:"requires_shipping,omitempty"`
 	AdminGraphqlApiId    string                 `json:"admin_graphql_api_id,omitempty"`
 	Metafields           []Metafield            `json:"metafields,omitempty"`
 	PresentmentPrices    []presentmentPrices    `json:"presentment_prices,omitempty"`
+	Available            *bool                  `json:"available,omitempty"`
+	FormattedPrice       string                 `json:"formatted_price,omitempty"`
+	OptionValues         []VariantOptionValue   `json:"option_values,omitempty"`
 }
 
 type presentmentPrices struct {
@@ -105,6 +110,30 @@ func (s *VariantServiceOp) List(ctx context.Context, productId uint64, options i
 	return resource.Variants, err
 }
 
+// ListWithPagination returns one page and its next/previous page options.
+func (s *VariantServiceOp) ListWithPagination(ctx context.Context, productId uint64, options interface{}) ([]Variant, *Pagination, error) {
+	path := fmt.Sprintf("%s/%d/variants.json", productsBasePath, productId)
+	resource := new(VariantsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Variants, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *VariantServiceOp) ListAll(ctx context.Context, productId uint64, options interface{}) ([]Variant, error) {
+	items := []Variant{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, productId, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
+}
+
 // Count variants
 func (s *VariantServiceOp) Count(ctx context.Context, productId uint64, options interface{}) (int, error) {
 	path := fmt.Sprintf("%s/%d/variants/count.json", productsBasePath, productId)
@@ -128,9 +157,17 @@ func (s *VariantServiceOp) Create(ctx context.Context, productId uint64, variant
 	return resource.Variant, err
 }
 
+// Inventory levels are read-only on variant updates.
+func (v Variant) forUpdate() Variant {
+	v.InventoryQuantity = 0
+	v.OldInventoryQuantity = 0
+	return v
+}
+
 // Update existing variant
 func (s *VariantServiceOp) Update(ctx context.Context, variant Variant) (*Variant, error) {
 	path := fmt.Sprintf("%s/%d.json", variantsBasePath, variant.Id)
+	variant = variant.forUpdate()
 	wrappedData := VariantResource{Variant: &variant}
 	resource := new(VariantResource)
 	err := s.client.Put(ctx, path, wrappedData, resource)
@@ -176,4 +213,23 @@ func (s *VariantServiceOp) UpdateMetafield(ctx context.Context, variantId uint64
 func (s *VariantServiceOp) DeleteMetafield(ctx context.Context, variantId uint64, metafieldId uint64) error {
 	metafieldService := &MetafieldServiceOp{client: s.client, resource: variantsResourceName, resourceId: variantId}
 	return metafieldService.Delete(ctx, metafieldId)
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *VariantServiceOp) ListMetafieldsWithPagination(ctx context.Context, variantId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: variantsResourceName, resourceId: variantId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *VariantServiceOp) ListMetafieldsAll(ctx context.Context, variantId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: variantsResourceName, resourceId: variantId}
+	return metafieldService.ListAll(ctx, options)
+}
+
+// VariantOptionValue describes a variant option in a sales-channel listing.
+type VariantOptionValue struct {
+	Name     string `json:"name,omitempty"`
+	OptionId uint64 `json:"option_id,omitempty"`
+	Value    string `json:"value,omitempty"`
 }

@@ -16,6 +16,8 @@ const (
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/page
 type PageService interface {
 	List(context.Context, interface{}) ([]Page, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]Page, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]Page, error)
 	Count(context.Context, interface{}) (int, error)
 	Get(context.Context, uint64, interface{}) (*Page, error)
 	Create(context.Context, Page) (*Page, error)
@@ -46,9 +48,10 @@ type Page struct {
 	PublishedAt    *time.Time `json:"published_at,omitempty"`
 	// Published can be set when creating a new page.
 	// It's not returned in the response
-	Published  *bool       `json:"published,omitempty"`
-	ShopId     uint64      `json:"shop_id,omitempty"`
-	Metafields []Metafield `json:"metafields,omitempty"`
+	Published         *bool       `json:"published,omitempty"`
+	ShopId            uint64      `json:"shop_id,omitempty"`
+	Metafields        []Metafield `json:"metafields,omitempty"`
+	AdminGraphqlApiId string      `json:"admin_graphql_api_id,omitempty"`
 }
 
 // PageResource represents the result from the pages/X.json endpoint
@@ -67,6 +70,30 @@ func (s *PageServiceOp) List(ctx context.Context, options interface{}) ([]Page, 
 	resource := new(PagesResource)
 	err := s.client.Get(ctx, path, resource, options)
 	return resource.Pages, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *PageServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]Page, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", pagesBasePath)
+	resource := new(PagesResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Pages, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *PageServiceOp) ListAll(ctx context.Context, options interface{}) ([]Page, error) {
+	items := []Page{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 // Count pages
@@ -140,4 +167,16 @@ func (s *PageServiceOp) UpdateMetafield(ctx context.Context, pageId uint64, meta
 func (s *PageServiceOp) DeleteMetafield(ctx context.Context, pageId uint64, metafieldId uint64) error {
 	metafieldService := &MetafieldServiceOp{client: s.client, resource: pagesResourceName, resourceId: pageId}
 	return metafieldService.Delete(ctx, metafieldId)
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *PageServiceOp) ListMetafieldsWithPagination(ctx context.Context, pageId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: pagesResourceName, resourceId: pageId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *PageServiceOp) ListMetafieldsAll(ctx context.Context, pageId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: pagesResourceName, resourceId: pageId}
+	return metafieldService.ListAll(ctx, options)
 }

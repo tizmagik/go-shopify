@@ -2,6 +2,7 @@ package goshopify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -13,6 +14,8 @@ const inventoryLevelsBasePath = "inventory_levels"
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/inventorylevel
 type InventoryLevelService interface {
 	List(context.Context, interface{}) ([]InventoryLevel, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]InventoryLevel, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]InventoryLevel, error)
 	Adjust(context.Context, interface{}) (*InventoryLevel, error)
 	Delete(context.Context, uint64, uint64) error
 	Connect(context.Context, InventoryLevel) (*InventoryLevel, error)
@@ -26,12 +29,17 @@ type InventoryLevelServiceOp struct {
 
 // InventoryLevel represents a Shopify inventory level
 type InventoryLevel struct {
-	InventoryItemId   uint64     `json:"inventory_item_id,omitempty"`
-	LocationId        uint64     `json:"location_id,omitempty"`
-	Available         int        `json:"available"`
+	InventoryItemId uint64 `json:"inventory_item_id,omitempty"`
+	LocationId      uint64 `json:"location_id,omitempty"`
+	// Available is nil for untracked inventory. A pointer to zero means out of stock.
+	Available         *int       `json:"available"`
 	CreatedAt         *time.Time `json:"created_at,omitempty"`
 	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
 	AdminGraphqlApiId string     `json:"admin_graphql_api_id,omitempty"`
+	// Connect: allow relocation when a fulfillment-service location is involved.
+	RelocateIfNecessary bool `json:"relocate_if_necessary,omitempty"`
+	// Set: allow disconnecting other locations when a fulfillment-service location is involved.
+	DisconnectIfNecessary bool `json:"disconnect_if_necessary,omitempty"`
 }
 
 // InventoryLevelResource is used for handling single level requests and responses
@@ -67,6 +75,30 @@ func (s *InventoryLevelServiceOp) List(ctx context.Context, options interface{})
 	return resource.InventoryLevels, err
 }
 
+// ListWithPagination returns one page and its next/previous page options.
+func (s *InventoryLevelServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]InventoryLevel, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", inventoryLevelsBasePath)
+	resource := new(InventoryLevelsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.InventoryLevels, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *InventoryLevelServiceOp) ListAll(ctx context.Context, options interface{}) ([]InventoryLevel, error) {
+	items := []InventoryLevel{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
+}
+
 // Delete an inventory level
 func (s *InventoryLevelServiceOp) Delete(ctx context.Context, itemId, locationId uint64) error {
 	path := fmt.Sprintf("%s.json?inventory_item_id=%v&location_id=%v",
@@ -76,12 +108,26 @@ func (s *InventoryLevelServiceOp) Delete(ctx context.Context, itemId, locationId
 
 // Connect an inventory level
 func (s *InventoryLevelServiceOp) Connect(ctx context.Context, level InventoryLevel) (*InventoryLevel, error) {
-	return s.post(ctx, fmt.Sprintf("%s/connect.json", inventoryLevelsBasePath), level)
+	request := struct {
+		InventoryItemId     uint64 `json:"inventory_item_id"`
+		LocationId          uint64 `json:"location_id"`
+		RelocateIfNecessary bool   `json:"relocate_if_necessary,omitempty"`
+	}{level.InventoryItemId, level.LocationId, level.RelocateIfNecessary}
+	return s.post(ctx, inventoryLevelsBasePath+"/connect.json", request)
 }
 
 // Set an inventory level
 func (s *InventoryLevelServiceOp) Set(ctx context.Context, level InventoryLevel) (*InventoryLevel, error) {
-	return s.post(ctx, fmt.Sprintf("%s/set.json", inventoryLevelsBasePath), level)
+	if level.Available == nil {
+		return nil, errors.New("inventory level set requires an available quantity")
+	}
+	request := struct {
+		InventoryItemId       uint64 `json:"inventory_item_id"`
+		LocationId            uint64 `json:"location_id"`
+		Available             int    `json:"available"`
+		DisconnectIfNecessary bool   `json:"disconnect_if_necessary,omitempty"`
+	}{level.InventoryItemId, level.LocationId, *level.Available, level.DisconnectIfNecessary}
+	return s.post(ctx, inventoryLevelsBasePath+"/set.json", request)
 }
 
 // Adjust the inventory level of an inventory item at a single location

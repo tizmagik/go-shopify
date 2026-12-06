@@ -15,8 +15,12 @@ const (
 // of the Shopify API.
 // See: https://shopify.dev/docs/api/admin-rest/latest/resources/location
 type LocationService interface {
+	ListInventoryLevelsWithPagination(ctx context.Context, locationId uint64, options interface{}) ([]InventoryLevel, *Pagination, error)
+	ListInventoryLevels(ctx context.Context, locationId uint64, options interface{}) ([]InventoryLevel, error)
 	// Retrieves a list of locations
 	List(ctx context.Context, options interface{}) ([]Location, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]Location, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]Location, error)
 	// Retrieves a single location by its Id
 	Get(ctx context.Context, id uint64, options interface{}) (*Location, error)
 	// Retrieves a count of locations
@@ -78,7 +82,9 @@ type Location struct {
 	// The zip or postal code.
 	Zip string `json:"zip"`
 
-	AdminGraphqlApiId string `json:"admin_graphql_api_id"`
+	AdminGraphqlApiId     string `json:"admin_graphql_api_id"`
+	LocalizedCountryName  string `json:"localized_country_name,omitempty"`
+	LocalizedProvinceName string `json:"localized_province_name,omitempty"`
 }
 
 // LocationServiceOp handles communication with the location related methods of
@@ -92,6 +98,30 @@ func (s *LocationServiceOp) List(ctx context.Context, options interface{}) ([]Lo
 	resource := new(LocationsResource)
 	err := s.client.Get(ctx, path, resource, options)
 	return resource.Locations, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *LocationServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]Location, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", locationsBasePath)
+	resource := new(LocationsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Locations, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *LocationServiceOp) ListAll(ctx context.Context, options interface{}) ([]Location, error) {
+	items := []Location{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 func (s *LocationServiceOp) Get(ctx context.Context, id uint64, options interface{}) (*Location, error) {
@@ -150,4 +180,29 @@ type LocationResource struct {
 // Represents the result from the locations.json endpoint
 type LocationsResource struct {
 	Locations []Location `json:"locations"`
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *LocationServiceOp) ListMetafieldsWithPagination(ctx context.Context, locationId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: locationsResourceName, resourceId: locationId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *LocationServiceOp) ListMetafieldsAll(ctx context.Context, locationId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: locationsResourceName, resourceId: locationId}
+	return metafieldService.ListAll(ctx, options)
+}
+
+// ListInventoryLevels retrieves inventory levels at a location.
+func (s *LocationServiceOp) ListInventoryLevels(ctx context.Context, locationId uint64, options interface{}) ([]InventoryLevel, error) {
+	items, _, err := s.ListInventoryLevelsWithPagination(ctx, locationId, options)
+	return items, err
+}
+
+// ListInventoryLevelsWithPagination returns a page and its next/previous page options.
+func (s *LocationServiceOp) ListInventoryLevelsWithPagination(ctx context.Context, locationId uint64, options interface{}) ([]InventoryLevel, *Pagination, error) {
+	resource := new(InventoryLevelsResource)
+	pagination, err := s.client.ListWithPagination(ctx, fmt.Sprintf("locations/%d/inventory_levels.json", locationId), resource, options)
+	return resource.InventoryLevels, pagination, err
 }

@@ -260,7 +260,7 @@ type OrderListOptions struct {
 type OrderCancelOptions struct {
 	Amount   *decimal.Decimal `json:"amount,omitempty"`
 	Currency string           `json:"currency,omitempty"`
-	Restock  bool             `json:"restock,omitempty"`
+	Restock  *bool            `json:"restock,omitempty"`
 	Reason   string           `json:"reason,omitempty"`
 	Email    bool             `json:"email,omitempty"`
 	Refund   *Refund          `json:"refund,omitempty"`
@@ -281,6 +281,50 @@ const (
 	// OrderInventoryBehaviourDecrementObeyingPolicy Follow the product's inventory policy and claim inventory, if possible.
 	OrderInventoryBehaviourDecrementObeyingPolicy OrderInventoryBehaviour = "decrement_obeying_policy"
 )
+
+// OrderCompany identifies the company and location that placed a B2B order.
+type OrderCompany struct {
+	Id         uint64 `json:"id,omitempty"`
+	LocationId uint64 `json:"location_id,omitempty"`
+}
+
+// PaymentTerms describes the payment terms of an order or draft order.
+type PaymentTerms struct {
+	Id               uint64            `json:"id,omitempty"`
+	Amount           *decimal.Decimal  `json:"amount,omitempty"`
+	Currency         string            `json:"currency,omitempty"`
+	PaymentTermsName string            `json:"payment_terms_name,omitempty"`
+	PaymentTermsType string            `json:"payment_terms_type,omitempty"`
+	DueInDays        *int              `json:"due_in_days,omitempty"`
+	PaymentSchedules []PaymentSchedule `json:"payment_schedules,omitempty"`
+	CanPayEarly      *bool             `json:"can_pay_early,omitempty"`
+	CreatedAt        *time.Time        `json:"created_at,omitempty"`
+	UpdatedAt        *time.Time        `json:"updated_at,omitempty"`
+}
+
+// PaymentSchedule describes an installment due under payment terms.
+type PaymentSchedule struct {
+	Id                         uint64           `json:"id,omitempty"`
+	Amount                     *decimal.Decimal `json:"amount,omitempty"`
+	Currency                   string           `json:"currency,omitempty"`
+	IssuedAt                   *time.Time       `json:"issued_at,omitempty"`
+	DueAt                      *time.Time       `json:"due_at,omitempty"`
+	CompletedAt                *time.Time       `json:"completed_at,omitempty"`
+	ExpectedPaymentMethod      string           `json:"expected_payment_method,omitempty"`
+	BalanceDue                 *decimal.Decimal `json:"balance_due,omitempty"`
+	BalanceDueCurrency         string           `json:"balance_due_currency,omitempty"`
+	CreatedAt                  *time.Time       `json:"created_at,omitempty"`
+	OutstandingBalance         *decimal.Decimal `json:"outstanding_balance,omitempty"`
+	OutstandingBalanceCurrency string           `json:"outstanding_balance_currency,omitempty"`
+	PaymentTermsId             uint64           `json:"payment_terms_id,omitempty"`
+	ReferenceId                uint64           `json:"reference_id,omitempty"`
+	ReferenceType              string           `json:"reference_type,omitempty"`
+	TotalBalance               *decimal.Decimal `json:"total_balance,omitempty"`
+	TotalBalanceCurrency       string           `json:"total_balance_currency,omitempty"`
+	TotalPrice                 *decimal.Decimal `json:"total_price,omitempty"`
+	TotalPriceCurrency         string           `json:"total_price_currency,omitempty"`
+	UpdatedAt                  *time.Time       `json:"updated_at,omitempty"`
+}
 
 // Order represents a Shopify order
 //
@@ -317,7 +361,7 @@ type Order struct {
 	CurrentTotalDiscountsSet *AmountSet              `json:"current_total_discounts_set,omitempty"`
 	TotalLineItemsPrice      *decimal.Decimal        `json:"total_line_items_price,omitempty"`
 	TotalLineItemsPriceSet   *AmountSet              `json:"total_line_items_price_set,omitempty"`
-	TaxesIncluded            bool                    `json:"taxes_included,omitempty"`
+	TaxesIncluded            *bool                   `json:"taxes_included,omitempty"`
 	TotalTax                 *decimal.Decimal        `json:"total_tax,omitempty"`
 	TotalTaxSet              *AmountSet              `json:"total_tax_set,omitempty"`
 	CurrentTotalTax          *decimal.Decimal        `json:"current_total_tax,omitempty"`
@@ -335,7 +379,7 @@ type Order struct {
 	Note                     string                  `json:"note,omitempty"`
 	Test                     bool                    `json:"test,omitempty"`
 	BrowserIp                string                  `json:"browser_ip,omitempty"`
-	BuyerAcceptsMarketing    bool                    `json:"buyer_accepts_marketing,omitempty"`
+	BuyerAcceptsMarketing    *bool                   `json:"buyer_accepts_marketing,omitempty"`
 	CancelReason             OrderCancelReason       `json:"cancel_reason,omitempty"`
 	NoteAttributes           []NoteAttribute         `json:"note_attributes,omitempty"`
 	DiscountCodes            []DiscountCode          `json:"discount_codes,omitempty"`
@@ -372,6 +416,33 @@ type Order struct {
 	SendFulfillmentReceipt   bool                    `json:"send_fulfillment_receipt,omitempty"`
 	PresentmentCurrency      string                  `json:"presentment_currency,omitempty"`
 	InventoryBehaviour       OrderInventoryBehaviour `json:"inventory_behaviour,omitempty"`
+
+	Company                               *OrderCompany `json:"company,omitempty"`
+	ConfirmationNumber                    string        `json:"confirmation_number,omitempty"`
+	CurrentTotalAdditionalFeesSet         *AmountSet    `json:"current_total_additional_fees_set,omitempty"`
+	CurrentTotalDutiesSet                 *AmountSet    `json:"current_total_duties_set,omitempty"`
+	CurrentTotalPriceSet                  *AmountSet    `json:"current_total_price_set,omitempty"`
+	CurrentSubtotalPriceSet               *AmountSet    `json:"current_subtotal_price_set,omitempty"`
+	EstimatedTaxes                        *bool         `json:"estimated_taxes,omitempty"`
+	MerchantBusinessEntityId              string        `json:"merchant_business_entity_id,omitempty"`
+	MerchantOfRecordAppId                 *uint64       `json:"merchant_of_record_app_id,omitempty"`
+	OriginalTotalAdditionalFeesSet        *AmountSet    `json:"original_total_additional_fees_set,omitempty"`
+	OriginalTotalDutiesSet                *AmountSet    `json:"original_total_duties_set,omitempty"`
+	PaymentTerms                          *PaymentTerms `json:"payment_terms,omitempty"`
+	PoNumber                              string        `json:"po_number,omitempty"`
+	SubtotalPriceSet                      *AmountSet    `json:"subtotal_price_set,omitempty"`
+	DutiesIncluded                        *bool         `json:"duties_included,omitempty"`
+	TotalCashRoundingPaymentAdjustmentSet *AmountSet    `json:"total_cash_rounding_payment_adjustment_set,omitempty"`
+	TotalCashRoundingRefundAdjustmentSet  *AmountSet    `json:"total_cash_rounding_refund_adjustment_set,omitempty"`
+	AdminGraphqlApiId                     string        `json:"admin_graphql_api_id,omitempty"`
+	TaxExempt                             *bool         `json:"tax_exempt,omitempty"`
+	tagsSet                               bool
+}
+
+// SetTags selects the tags to send on update. Pass "" to remove all tags.
+func (v *Order) SetTags(tags string) {
+	v.Tags = tags
+	v.tagsSet = true
 }
 
 type Address struct {
@@ -426,9 +497,9 @@ type LineItem struct {
 	SKU                        string                 `json:"sku,omitempty"`
 	Vendor                     string                 `json:"vendor,omitempty"`
 	GiftCard                   bool                   `json:"gift_card,omitempty"`
-	Taxable                    bool                   `json:"taxable,omitempty"`
+	Taxable                    *bool                  `json:"taxable,omitempty"`
 	FulfillmentService         string                 `json:"fulfillment_service,omitempty"`
-	RequiresShipping           bool                   `json:"requires_shipping,omitempty"`
+	RequiresShipping           *bool                  `json:"requires_shipping,omitempty"`
 	VariantInventoryManagement string                 `json:"variant_inventory_management,omitempty"`
 	PreTaxPrice                *decimal.Decimal       `json:"pre_tax_price,omitempty"`
 	Properties                 []NoteAttribute        `json:"properties,omitempty"`
@@ -444,14 +515,38 @@ type LineItem struct {
 	// Deprecated: See 2022-10 release notes: https://shopify.dev/docs/api/release-notes/2022-10
 	DestinationLocation *Address `json:"destination_location,omitempty"`
 
-	AppliedDiscount     *AppliedDiscount      `json:"applied_discount,omitempty"`
-	DiscountAllocations []DiscountAllocations `json:"discount_allocations,omitempty"`
+	AppliedDiscount         *AppliedDiscount      `json:"applied_discount,omitempty"`
+	DiscountAllocations     []DiscountAllocations `json:"discount_allocations,omitempty"`
+	AdminGraphqlApiId       string                `json:"admin_graphql_api_id,omitempty"`
+	AppliedDiscounts        []json.RawMessage     `json:"applied_discounts,omitempty"`
+	AttributedStaffs        []AttributedStaff     `json:"attributed_staffs,omitempty"`
+	CompareAtPrice          *decimal.Decimal      `json:"compare_at_price,omitempty"`
+	Custom                  *bool                 `json:"custom,omitempty"`
+	DestinationLocationId   *uint64               `json:"destination_location_id,omitempty"`
+	Duties                  []json.RawMessage     `json:"duties,omitempty"`
+	FulfillmentLineItemId   uint64                `json:"fulfillment_line_item_id,omitempty"`
+	Key                     string                `json:"key,omitempty"`
+	LinePrice               *decimal.Decimal      `json:"line_price,omitempty"`
+	OriginLocationId        *uint64               `json:"origin_location_id,omitempty"`
+	PresentmentTitle        string                `json:"presentment_title,omitempty"`
+	PresentmentVariantTitle string                `json:"presentment_variant_title,omitempty"`
+	Rank                    *int                  `json:"rank,omitempty"`
+	TotalDiscountSet        *AmountSet            `json:"total_discount_set,omitempty"`
+	UnitPriceMeasurement    json.RawMessage       `json:"unit_price_measurement,omitempty"`
+	UserId                  *uint64               `json:"user_id,omitempty"`
+	VariantPrice            *decimal.Decimal      `json:"variant_price,omitempty"`
 }
 
 type DiscountAllocations struct {
-	Amount                   *decimal.Decimal `json:"amount,omitempty"`
-	DiscountApplicationIndex int              `json:"discount_application_index,omitempty"`
-	AmountSet                *AmountSet       `json:"amount_set,omitempty"`
+	DiscountApplication      *DiscountApplication `json:"discount_application,omitempty"`
+	Amount                   *decimal.Decimal     `json:"amount,omitempty"`
+	DiscountApplicationIndex int                  `json:"discount_application_index,omitempty"`
+	AmountSet                *AmountSet           `json:"amount_set,omitempty"`
+	ApplicationType          string               `json:"application_type,omitempty"`
+	CreatedAt                *time.Time           `json:"created_at,omitempty"`
+	Description              string               `json:"description,omitempty"`
+	DiscountClass            string               `json:"discount_class,omitempty"`
+	Id                       *uint64              `json:"id,omitempty"`
 }
 
 type AmountSet struct {
@@ -523,27 +618,36 @@ type OrdersResource struct {
 }
 
 type PaymentDetails struct {
-	AVSResultCode     string `json:"avs_result_code,omitempty"`
-	CreditCardBin     string `json:"credit_card_bin,omitempty"`
-	CVVResultCode     string `json:"cvv_result_code,omitempty"`
-	CreditCardNumber  string `json:"credit_card_number,omitempty"`
-	CreditCardCompany string `json:"credit_card_company,omitempty"`
+	AVSResultCode             string          `json:"avs_result_code,omitempty"`
+	CreditCardBin             string          `json:"credit_card_bin,omitempty"`
+	CVVResultCode             string          `json:"cvv_result_code,omitempty"`
+	CreditCardNumber          string          `json:"credit_card_number,omitempty"`
+	CreditCardCompany         string          `json:"credit_card_company,omitempty"`
+	BuyerActionInfo           json.RawMessage `json:"buyer_action_info,omitempty"`
+	CreditCardExpirationMonth *int            `json:"credit_card_expiration_month,omitempty"`
+	CreditCardExpirationYear  *int            `json:"credit_card_expiration_year,omitempty"`
+	CreditCardName            string          `json:"credit_card_name,omitempty"`
+	CreditCardWallet          string          `json:"credit_card_wallet,omitempty"`
+	PaymentMethodName         string          `json:"payment_method_name,omitempty"`
 }
 
 type ShippingLines struct {
-	Id                            uint64           `json:"id,omitempty"`
-	Title                         string           `json:"title,omitempty"`
-	Price                         *decimal.Decimal `json:"price,omitempty"`
-	PriceSet                      *AmountSet       `json:"price_set,omitempty"`
-	DiscountedPrice               *decimal.Decimal `json:"discounted_price,omitempty"`
-	DiscountedPriceSet            *AmountSet       `json:"discounted_price_set,omitempty"`
-	Code                          string           `json:"code,omitempty"`
-	Source                        string           `json:"source,omitempty"`
-	Phone                         string           `json:"phone,omitempty"`
-	RequestedFulfillmentServiceId string           `json:"requested_fulfillment_service_id,omitempty"`
-	CarrierIdentifier             string           `json:"carrier_identifier,omitempty"`
-	TaxLines                      []TaxLine        `json:"tax_lines,omitempty"`
-	Handle                        string           `json:"handle,omitempty"`
+	Id                            uint64                `json:"id,omitempty"`
+	Title                         string                `json:"title,omitempty"`
+	Price                         *decimal.Decimal      `json:"price,omitempty"`
+	PriceSet                      *AmountSet            `json:"price_set,omitempty"`
+	DiscountedPrice               *decimal.Decimal      `json:"discounted_price,omitempty"`
+	DiscountedPriceSet            *AmountSet            `json:"discounted_price_set,omitempty"`
+	Code                          string                `json:"code,omitempty"`
+	Source                        string                `json:"source,omitempty"`
+	Phone                         string                `json:"phone,omitempty"`
+	RequestedFulfillmentServiceId string                `json:"requested_fulfillment_service_id,omitempty"`
+	CarrierIdentifier             string                `json:"carrier_identifier,omitempty"`
+	TaxLines                      []TaxLine             `json:"tax_lines,omitempty"`
+	Handle                        string                `json:"handle,omitempty"`
+	Custom                        *bool                 `json:"custom,omitempty"`
+	DiscountAllocations           []DiscountAllocations `json:"discount_allocations,omitempty"`
+	IsRemoved                     *bool                 `json:"is_removed,omitempty"`
 }
 
 // UnmarshalJSON custom unmarshaller for ShippingLines implemented
@@ -553,7 +657,7 @@ func (sl *ShippingLines) UnmarshalJSON(data []byte) error {
 	type alias ShippingLines
 	aux := &struct {
 		*alias
-		RequestedFulfillmentServiceId interface{} `json:"requested_fulfillment_service_id"`
+		RequestedFulfillmentServiceId stringOrNumber `json:"requested_fulfillment_service_id"`
 	}{alias: (*alias)(sl)}
 
 	err := json.Unmarshal(data, &aux)
@@ -561,45 +665,84 @@ func (sl *ShippingLines) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	switch aux.RequestedFulfillmentServiceId.(type) {
-	case nil:
-		sl.RequestedFulfillmentServiceId = ""
-	default:
-		sl.RequestedFulfillmentServiceId = fmt.Sprintf("%v", aux.RequestedFulfillmentServiceId)
-	}
+	sl.RequestedFulfillmentServiceId = string(aux.RequestedFulfillmentServiceId)
 
 	return nil
 }
 
 type TaxLine struct {
-	Title    string           `json:"title,omitempty"`
-	Price    *decimal.Decimal `json:"price,omitempty"`
-	PriceSet *AmountSet       `json:"price_set,omitempty"`
-	Rate     *decimal.Decimal `json:"rate,omitempty"`
+	Title         string           `json:"title,omitempty"`
+	Price         *decimal.Decimal `json:"price,omitempty"`
+	PriceSet      *AmountSet       `json:"price_set,omitempty"`
+	Rate          *decimal.Decimal `json:"rate,omitempty"`
+	ChannelLiable *bool            `json:"channel_liable,omitempty"`
+}
+
+// ExtendedAuthorizationAttributes contains the standard and extended authorization expiry times.
+type ExtendedAuthorizationAttributes struct {
+	StandardAuthorizationExpiresAt *time.Time `json:"standard_authorization_expires_at,omitempty"`
+	ExtendedAuthorizationExpiresAt *time.Time `json:"extended_authorization_expires_at,omitempty"`
+}
+
+// PaymentsRefundAttributes contains the refund status and acquirer reference.
+type PaymentsRefundAttributes struct {
+	Status                  string `json:"status,omitempty"`
+	AcquirerReferenceNumber string `json:"acquirer_reference_number,omitempty"`
+}
+
+// TransactionAmountSet uses currency, rather than the currency_code used by order amount sets.
+type TransactionAmountSet struct {
+	ShopMoney        TransactionAmountSetEntry `json:"shop_money"`
+	PresentmentMoney TransactionAmountSetEntry `json:"presentment_money"`
+}
+
+type TransactionAmountSetEntry struct {
+	Amount   *decimal.Decimal `json:"amount,omitempty"`
+	Currency string           `json:"currency,omitempty"`
+}
+
+// CurrencyExchangeAdjustment describes an adjustment caused by currency conversion.
+type CurrencyExchangeAdjustment struct {
+	Id             uint64           `json:"id,omitempty"`
+	Adjustment     *decimal.Decimal `json:"adjustment,omitempty"`
+	OriginalAmount *decimal.Decimal `json:"original_amount,omitempty"`
+	FinalAmount    *decimal.Decimal `json:"final_amount,omitempty"`
+	Currency       string           `json:"currency,omitempty"`
 }
 
 type Transaction struct {
-	Id             uint64                 `json:"id,omitempty"`
-	OrderId        uint64                 `json:"order_id,omitempty"`
-	Amount         *decimal.Decimal       `json:"amount,omitempty"`
-	Kind           string                 `json:"kind,omitempty"`
-	Gateway        string                 `json:"gateway,omitempty"`
-	Status         string                 `json:"status,omitempty"`
-	Message        string                 `json:"message,omitempty"`
-	CreatedAt      *time.Time             `json:"created_at,omitempty"`
-	Test           bool                   `json:"test,omitempty"`
-	Authorization  string                 `json:"authorization,omitempty"`
-	PaymentId      string                 `json:"payment_id,omitempty"`
-	Receipt        map[string]interface{} `json:"receipt,omitempty"`
-	Currency       string                 `json:"currency,omitempty"`
-	LocationId     *int64                 `json:"location_id,omitempty"`
-	UserId         *int64                 `json:"user_id,omitempty"`
-	ParentId       *int64                 `json:"parent_id,omitempty"`
-	DeviceId       *int64                 `json:"device_id,omitempty"`
-	ErrorCode      string                 `json:"error_code,omitempty"`
-	SourceName     string                 `json:"source_name,omitempty"`
-	Source         string                 `json:"source,omitempty"`
-	PaymentDetails *PaymentDetails        `json:"payment_details,omitempty"`
+	MaximumRefundable *decimal.Decimal       `json:"maximum_refundable,omitempty"`
+	Id                uint64                 `json:"id,omitempty"`
+	OrderId           uint64                 `json:"order_id,omitempty"`
+	Amount            *decimal.Decimal       `json:"amount,omitempty"`
+	Kind              string                 `json:"kind,omitempty"`
+	Gateway           string                 `json:"gateway,omitempty"`
+	Status            string                 `json:"status,omitempty"`
+	Message           string                 `json:"message,omitempty"`
+	CreatedAt         *time.Time             `json:"created_at,omitempty"`
+	Test              bool                   `json:"test,omitempty"`
+	Authorization     string                 `json:"authorization,omitempty"`
+	PaymentId         string                 `json:"payment_id,omitempty"`
+	Receipt           map[string]interface{} `json:"receipt,omitempty"`
+	Currency          string                 `json:"currency,omitempty"`
+	LocationId        *int64                 `json:"location_id,omitempty"`
+	UserId            *int64                 `json:"user_id,omitempty"`
+	ParentId          *int64                 `json:"parent_id,omitempty"`
+	DeviceId          *int64                 `json:"device_id,omitempty"`
+	ErrorCode         string                 `json:"error_code,omitempty"`
+	SourceName        string                 `json:"source_name,omitempty"`
+	Source            string                 `json:"source,omitempty"`
+	PaymentDetails    *PaymentDetails        `json:"payment_details,omitempty"`
+
+	ProcessedAt                     *time.Time                       `json:"processed_at,omitempty"`
+	AuthorizationExpiresAt          *time.Time                       `json:"authorization_expires_at,omitempty"`
+	ExtendedAuthorizationAttributes *ExtendedAuthorizationAttributes `json:"extended_authorization_attributes,omitempty"`
+	PaymentsRefundAttributes        *PaymentsRefundAttributes        `json:"payments_refund_attributes,omitempty"`
+	AmountRounding                  *decimal.Decimal                 `json:"amount_rounding,omitempty"`
+	ManualPaymentGateway            *bool                            `json:"manual_payment_gateway,omitempty"`
+	AdminGraphqlApiId               string                           `json:"admin_graphql_api_id,omitempty"`
+	TotalUnsettledSet               *TransactionAmountSet            `json:"total_unsettled_set,omitempty"`
+	CurrencyExchangeAdjustment      *CurrencyExchangeAdjustment      `json:"currency_exchange_adjustment,omitempty"`
 }
 
 type ClientDetails struct {
@@ -612,6 +755,13 @@ type ClientDetails struct {
 }
 
 type Refund struct {
+	Currency            string               `json:"currency,omitempty"`
+	Notify              *bool                `json:"notify,omitempty"`
+	DiscrepancyReason   string               `json:"discrepancy_reason,omitempty"`
+	Shipping            *RefundShipping      `json:"shipping,omitempty"`
+	RefundDuties        []RefundDuty         `json:"refund_duties,omitempty"`
+	ProcessedAt         *time.Time           `json:"processed_at,omitempty"`
+	AdminGraphqlApiId   string               `json:"admin_graphql_api_id,omitempty"`
 	Id                  uint64               `json:"id,omitempty"`
 	OrderId             uint64               `json:"order_id,omitempty"`
 	CreatedAt           *time.Time           `json:"created_at,omitempty"`
@@ -622,11 +772,23 @@ type Refund struct {
 	Transactions        []Transaction        `json:"transactions,omitempty"`
 	OrderAdjustments    []OrderAdjustment    `json:"order_adjustments,omitempty"`
 	RefundShippingLines []RefundShippingLine `json:"refund_shipping_lines,omitempty"`
+
+	Duties                 []RefundedDuty    `json:"duties,omitempty"`
+	AdditionalFees         []json.RawMessage `json:"additional_fees,omitempty"`
+	Return                 json.RawMessage   `json:"return,omitempty"`
+	TotalAdditionalFeesSet *AmountSet        `json:"total_additional_fees_set,omitempty"`
+	TotalDutiesSet         *AmountSet        `json:"total_duties_set,omitempty"`
+}
+
+// RefundedDuty is a duty amount reimbursed as part of a refund.
+type RefundedDuty struct {
+	DutyId    uint64     `json:"duty_id,omitempty"`
+	AmountSet *AmountSet `json:"amount_set,omitempty"`
 }
 
 type RefundShippingLine struct {
 	Id                uint64         `json:"id,omitempty"`
-	ShippingLine      *ShippingLines `json:"shipping_lines,omitempty"`
+	ShippingLine      *ShippingLines `json:"shipping_line,omitempty"`
 	ShippingLineId    uint64         `json:"shipping_line_id,omitempty"`
 	SubtotalAmountSet *AmountSet     `json:"subtotal_amount_set,omitempty"`
 }
@@ -650,14 +812,21 @@ const (
 )
 
 type RefundLineItem struct {
-	Id          uint64           `json:"id,omitempty"`
-	Quantity    int              `json:"quantity,omitempty"`
-	LineItemId  uint64           `json:"line_item_id,omitempty"`
-	LineItem    *LineItem        `json:"line_item,omitempty"`
-	Subtotal    *decimal.Decimal `json:"subtotal,omitempty"`
-	TotalTax    *decimal.Decimal `json:"total_tax,omitempty"`
-	SubTotalSet *AmountSet       `json:"subtotal_set,omitempty"`
-	TotalTaxSet *AmountSet       `json:"total_tax_set,omitempty"`
+	Price                   *decimal.Decimal `json:"price,omitempty"`
+	DiscountedPrice         *decimal.Decimal `json:"discounted_price,omitempty"`
+	DiscountedTotalPrice    *decimal.Decimal `json:"discounted_total_price,omitempty"`
+	TotalCartDiscountAmount *decimal.Decimal `json:"total_cart_discount_amount,omitempty"`
+	AlreadyStocked          *bool            `json:"already_stocked,omitempty"`
+	RestockType             string           `json:"restock_type,omitempty"`
+	LocationId              uint64           `json:"location_id,omitempty"`
+	Id                      uint64           `json:"id,omitempty"`
+	Quantity                int              `json:"quantity,omitempty"`
+	LineItemId              uint64           `json:"line_item_id,omitempty"`
+	LineItem                *LineItem        `json:"line_item,omitempty"`
+	Subtotal                *decimal.Decimal `json:"subtotal,omitempty"`
+	TotalTax                *decimal.Decimal `json:"total_tax,omitempty"`
+	SubTotalSet             *AmountSet       `json:"subtotal_set,omitempty"`
+	TotalTaxSet             *AmountSet       `json:"total_tax_set,omitempty"`
 }
 
 // List orders
@@ -672,24 +841,14 @@ func (s *OrderServiceOp) List(ctx context.Context, options interface{}) ([]Order
 // ListAll Lists all orders, iterating over pages
 func (s *OrderServiceOp) ListAll(ctx context.Context, options interface{}) ([]Order, error) {
 	collector := []Order{}
-
-	for {
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
 		entities, pagination, err := s.ListWithPagination(ctx, options)
-
-		if err != nil {
-			return collector, err
+		if err == nil {
+			collector = append(collector, entities...)
 		}
-
-		collector = append(collector, entities...)
-
-		if pagination.NextPageOptions == nil {
-			break
-		}
-
-		options = pagination.NextPageOptions
-	}
-
-	return collector, nil
+		return pagination, err
+	})
+	return collector, err
 }
 
 func (s *OrderServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]Order, *Pagination, error) {
@@ -730,7 +889,11 @@ func (s *OrderServiceOp) Create(ctx context.Context, order Order) (*Order, error
 // Update order
 func (s *OrderServiceOp) Update(ctx context.Context, order Order) (*Order, error) {
 	path := fmt.Sprintf("%s/%d.json", ordersBasePath, order.Id)
-	wrappedData := OrderResource{Order: &order}
+	fields := struct {
+		*Order
+		Tags *string `json:"tags,omitempty"`
+	}{&order, tagsForWrite(order.Tags, order.tagsSet)}
+	wrappedData := map[string]interface{}{"order": fields}
 	resource := new(OrderResource)
 	err := s.client.Put(ctx, path, wrappedData, resource)
 	return resource.Order, err
@@ -821,32 +984,79 @@ func (s *OrderServiceOp) GetFulfillment(ctx context.Context, orderId uint64, ful
 	return fulfillmentService.Get(ctx, fulfillmentId, options)
 }
 
-// Create a new fulfillment for an order
+// CreateFulfillment creates a fulfillment from explicit LineItemsByFulfillmentOrder.
+// It first checks that each fulfillment order belongs to orderId and is accessible.
 func (s *OrderServiceOp) CreateFulfillment(ctx context.Context, orderId uint64, fulfillment Fulfillment) (*Fulfillment, error) {
 	fulfillmentService := &FulfillmentServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
 	return fulfillmentService.Create(ctx, fulfillment)
 }
 
-// Update an existing fulfillment for an order
+// UpdateFulfillment updates tracking information after checking order membership.
 func (s *OrderServiceOp) UpdateFulfillment(ctx context.Context, orderId uint64, fulfillment Fulfillment) (*Fulfillment, error) {
 	fulfillmentService := &FulfillmentServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
 	return fulfillmentService.Update(ctx, fulfillment)
 }
 
-// Complete an existing fulfillment for an order
+// CompleteFulfillment returns ErrFulfillmentOperationUnsupported.
+//
+// Deprecated: Shopify removed this operation. Use the fulfillment-order workflow.
 func (s *OrderServiceOp) CompleteFulfillment(ctx context.Context, orderId uint64, fulfillmentId uint64) (*Fulfillment, error) {
 	fulfillmentService := &FulfillmentServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
 	return fulfillmentService.Complete(ctx, fulfillmentId)
 }
 
-// Transition an existing fulfillment for an order
+// TransitionFulfillment returns ErrFulfillmentOperationUnsupported.
+//
+// Deprecated: Shopify removed this operation. Fulfillment-order IDs are not fulfillment IDs.
 func (s *OrderServiceOp) TransitionFulfillment(ctx context.Context, orderId uint64, fulfillmentId uint64) (*Fulfillment, error) {
 	fulfillmentService := &FulfillmentServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
 	return fulfillmentService.Transition(ctx, fulfillmentId)
 }
 
-// Cancel an existing fulfillment for an order
+// CancelFulfillment cancels a fulfillment after checking order membership.
 func (s *OrderServiceOp) CancelFulfillment(ctx context.Context, orderId uint64, fulfillmentId uint64) (*Fulfillment, error) {
 	fulfillmentService := &FulfillmentServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
 	return fulfillmentService.Cancel(ctx, fulfillmentId)
+}
+
+// ListFulfillmentsWithPagination returns one page of fulfillments for an order.
+func (s *OrderServiceOp) ListFulfillmentsWithPagination(ctx context.Context, orderId uint64, options interface{}) ([]Fulfillment, *Pagination, error) {
+	path := fmt.Sprintf("orders/%d/fulfillments.json", orderId)
+	resource := new(FulfillmentsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Fulfillments, pagination, nil
+}
+
+// ListFulfillmentsAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *OrderServiceOp) ListFulfillmentsAll(ctx context.Context, orderId uint64, options interface{}) ([]Fulfillment, error) {
+	items := []Fulfillment{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListFulfillmentsWithPagination(ctx, orderId, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *OrderServiceOp) ListMetafieldsWithPagination(ctx context.Context, orderId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *OrderServiceOp) ListMetafieldsAll(ctx context.Context, orderId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: ordersResourceName, resourceId: orderId}
+	return metafieldService.ListAll(ctx, options)
+}
+
+// AttributedStaff records the staff member credited for a line-item quantity.
+type AttributedStaff struct {
+	Id       string `json:"id,omitempty"`
+	Quantity int    `json:"quantity,omitempty"`
 }

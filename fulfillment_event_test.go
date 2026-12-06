@@ -30,6 +30,7 @@ func TestFulfillmentEventServiceOp_List(t *testing.T) {
 	expected := []FulfillmentEvent{
 		{
 			Id:                  944956391,
+			AdminGraphqlApiId:   "gid://shopify/FulfillmentEvent/944956391",
 			FulfillmentId:       255858046,
 			Status:              "in_transit",
 			Message:             "",
@@ -74,6 +75,7 @@ func TestFulfillmentEventServiceOp_Get(t *testing.T) {
 
 	expected := &FulfillmentEvent{
 		Id:                  944956393,
+		AdminGraphqlApiId:   "gid://shopify/FulfillmentEvent/944956393",
 		FulfillmentId:       255858046,
 		Status:              "in_transit",
 		Message:             "",
@@ -135,6 +137,7 @@ func TestFulfillmentEventServiceOp_Create(t *testing.T) {
 
 	expected := &FulfillmentEvent{
 		Id:                  944956393,
+		AdminGraphqlApiId:   "gid://shopify/FulfillmentEvent/944956393",
 		FulfillmentId:       255858046,
 		Status:              "in_transit",
 		Message:             "",
@@ -175,4 +178,46 @@ func TestFulfillmentEventServiceOp_Delete(t *testing.T) {
 	if err != nil {
 		t.Errorf("FulfillmentEvent.Delete returned error: %v", err)
 	}
+}
+
+func TestFulfillmentEventCreateFields(t *testing.T) {
+	zero := 0.0
+	for _, tc := range []featureEndpoint{
+		{name: "status only", request: `{"event":{"status":"in_transit"}}`,
+			call: func(ctx context.Context) (interface{}, error) {
+				return client.FulfillmentEvent.Create(ctx, 1, 2, FulfillmentEvent{Status: "in_transit", OrderId: 1, CreatedAt: "read-only"})
+			}},
+		{name: "supplied coordinates", request: `{"event":{"status":"delivered","city":"Ottawa","latitude":45.42,"longitude":-75.7}}`,
+			call: func(ctx context.Context) (interface{}, error) {
+				return client.FulfillmentEvent.Create(ctx, 1, 2, FulfillmentEvent{Status: "delivered", City: "Ottawa", Latitude: 45.42, Longitude: -75.7})
+			}},
+		{name: "equator", request: `{"event":{"status":"delivered","latitude":0,"longitude":32.5}}`,
+			call: func(ctx context.Context) (interface{}, error) {
+				return client.FulfillmentEvent.Create(ctx, 1, 2, FulfillmentEvent{Status: "delivered", Longitude: 32.5})
+			}},
+		{name: "prime meridian", request: `{"event":{"status":"delivered","latitude":51.48,"longitude":0}}`,
+			call: func(ctx context.Context) (interface{}, error) {
+				return client.FulfillmentEvent.Create(ctx, 1, 2, FulfillmentEvent{Status: "delivered", Latitude: 51.48})
+			}},
+		{name: "explicit zero", request: `{"event":{"status":"delivered","latitude":0,"longitude":0}}`,
+			call: func(ctx context.Context) (interface{}, error) {
+				return client.FulfillmentEvent.(FulfillmentEventServiceWithOptions).CreateWithOptions(ctx, 1, 2, FulfillmentEventCreateOptions{Status: "delivered", Latitude: &zero, Longitude: &zero})
+			}},
+	} {
+		tc.method, tc.path = "POST", "orders/1/fulfillments/2/events.json"
+		tc.response, tc.want = `{"fulfillment_event":{"id":3}}`, &FulfillmentEvent{Id: 3}
+		t.Run(tc.name, func(t *testing.T) { testFeatureEndpoint(t, tc) })
+	}
+}
+
+func TestFulfillmentEventServiceCompatibility(t *testing.T) {
+	// A downstream service implementing the original four methods must remain assignable.
+	var legacy interface {
+		List(context.Context, uint64, uint64) ([]FulfillmentEvent, error)
+		Get(context.Context, uint64, uint64, uint64) (*FulfillmentEvent, error)
+		Create(context.Context, uint64, uint64, FulfillmentEvent) (*FulfillmentEvent, error)
+		Delete(context.Context, uint64, uint64, uint64) error
+	}
+	var _ FulfillmentEventService = legacy
+	var _ FulfillmentEventServiceWithOptions = (*FulfillmentEventServiceOp)(nil)
 }

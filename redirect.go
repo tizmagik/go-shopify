@@ -12,6 +12,8 @@ const redirectsBasePath = "redirects"
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/redirect
 type RedirectService interface {
 	List(context.Context, interface{}) ([]Redirect, error)
+	ListWithPagination(ctx context.Context, options interface{}) ([]Redirect, *Pagination, error)
+	ListAll(ctx context.Context, options interface{}) ([]Redirect, error)
 	Count(context.Context, interface{}) (int, error)
 	Get(context.Context, uint64, interface{}) (*Redirect, error)
 	Create(context.Context, Redirect) (*Redirect, error)
@@ -27,9 +29,9 @@ type RedirectServiceOp struct {
 
 // Redirect represents a Shopify redirect.
 type Redirect struct {
-	Id     uint64 `json:"id"`
-	Path   string `json:"path"`
-	Target string `json:"target"`
+	Id     uint64 `json:"id,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 // RedirectResource represents the result from the redirects/X.json endpoint
@@ -48,6 +50,30 @@ func (s *RedirectServiceOp) List(ctx context.Context, options interface{}) ([]Re
 	resource := new(RedirectsResource)
 	err := s.client.Get(ctx, path, resource, options)
 	return resource.Redirects, err
+}
+
+// ListWithPagination returns one page and its next/previous page options.
+func (s *RedirectServiceOp) ListWithPagination(ctx context.Context, options interface{}) ([]Redirect, *Pagination, error) {
+	path := fmt.Sprintf("%s.json", redirectsBasePath)
+	resource := new(RedirectsResource)
+	pagination, err := s.client.ListWithPagination(ctx, path, resource, options)
+	if err != nil {
+		return nil, nil, err
+	}
+	return resource.Redirects, pagination, nil
+}
+
+// ListAll retrieves all pages. On error, it returns the items from completed pages.
+func (s *RedirectServiceOp) ListAll(ctx context.Context, options interface{}) ([]Redirect, error) {
+	items := []Redirect{}
+	err := forEachPage(options, func(options interface{}) (*Pagination, error) {
+		page, pagination, err := s.ListWithPagination(ctx, options)
+		if err == nil {
+			items = append(items, page...)
+		}
+		return pagination, err
+	})
+	return items, err
 }
 
 // Count redirects

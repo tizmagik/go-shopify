@@ -3,6 +3,7 @@ package goshopify
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 )
 
@@ -10,6 +11,7 @@ import (
 // of the Shopify API.
 // See https://shopify.dev/docs/api/admin-rest/latest/resources/product_image
 type ImageService interface {
+	MetafieldsService
 	List(context.Context, uint64, interface{}) ([]Image, error)
 	Count(context.Context, uint64, interface{}) (int, error)
 	Get(context.Context, uint64, uint64, interface{}) (*Image, error)
@@ -26,19 +28,30 @@ type ImageServiceOp struct {
 
 // Image represents a Shopify product's image.
 type Image struct {
-	Id                uint64     `json:"id,omitempty"`
-	ProductId         uint64     `json:"product_id,omitempty"`
-	Position          int        `json:"position,omitempty"`
-	CreatedAt         *time.Time `json:"created_at,omitempty"`
-	UpdatedAt         *time.Time `json:"updated_at,omitempty"`
-	Width             int        `json:"width,omitempty"`
-	Height            int        `json:"height,omitempty"`
-	Src               string     `json:"src,omitempty"`
-	Attachment        string     `json:"attachment,omitempty"`
-	Filename          string     `json:"filename,omitempty"`
-	Alt               string     `json:"alt,omitempty"`
-	VariantIds        []uint64   `json:"variant_ids,omitempty"`
-	AdminGraphqlApiId string     `json:"admin_graphql_api_id,omitempty"`
+	Id                uint64      `json:"id,omitempty"`
+	ProductId         uint64      `json:"product_id,omitempty"`
+	Position          int         `json:"position,omitempty"`
+	CreatedAt         *time.Time  `json:"created_at,omitempty"`
+	UpdatedAt         *time.Time  `json:"updated_at,omitempty"`
+	Width             int         `json:"width,omitempty"`
+	Height            int         `json:"height,omitempty"`
+	Src               string      `json:"src,omitempty"`
+	Attachment        string      `json:"attachment,omitempty"`
+	Filename          string      `json:"filename,omitempty"`
+	Alt               string      `json:"alt,omitempty"`
+	Metafields        []Metafield `json:"metafields,omitempty"`
+	VariantIds        []uint64    `json:"variant_ids,omitempty"`
+	AdminGraphqlApiId string      `json:"admin_graphql_api_id,omitempty"`
+}
+
+// isEmpty reports whether the image would encode as an empty JSON object.
+func (image Image) isEmpty() bool {
+	if len(image.Metafields) > 0 || len(image.VariantIds) > 0 {
+		return false
+	}
+	// The JSON encoder omits both nil and empty slices.
+	image.Metafields, image.VariantIds = nil, nil
+	return reflect.ValueOf(image).IsZero()
 }
 
 // ImageResource represents the result form the products/X/images/Y.json endpoint
@@ -106,4 +119,52 @@ func (s *ImageServiceOp) Update(ctx context.Context, productId uint64, image Ima
 // Delete an existing image
 func (s *ImageServiceOp) Delete(ctx context.Context, productId uint64, imageId uint64) error {
 	return s.client.Delete(ctx, fmt.Sprintf("%s/%d/images/%d.json", productsBasePath, productId, imageId))
+}
+
+// ListMetafields for a Image resource.
+func (s *ImageServiceOp) ListMetafields(ctx context.Context, imageId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.List(ctx, options)
+}
+
+// Count metafields for a Image resource.
+func (s *ImageServiceOp) CountMetafields(ctx context.Context, imageId uint64, options interface{}) (int, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.Count(ctx, options)
+}
+
+// GetMetafield for a Image resource.
+func (s *ImageServiceOp) GetMetafield(ctx context.Context, imageId uint64, metafieldId uint64, options interface{}) (*Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.Get(ctx, metafieldId, options)
+}
+
+// CreateMetafield for a Image resource.
+func (s *ImageServiceOp) CreateMetafield(ctx context.Context, imageId uint64, metafield Metafield) (*Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.Create(ctx, metafield)
+}
+
+// UpdateMetafield for a Image resource.
+func (s *ImageServiceOp) UpdateMetafield(ctx context.Context, imageId uint64, metafield Metafield) (*Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.Update(ctx, metafield)
+}
+
+// DeleteMetafield for a Image resource.
+func (s *ImageServiceOp) DeleteMetafield(ctx context.Context, imageId uint64, metafieldId uint64) error {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.Delete(ctx, metafieldId)
+}
+
+// ListMetafieldsWithPagination retrieves one page and its continuation options.
+func (s *ImageServiceOp) ListMetafieldsWithPagination(ctx context.Context, imageId uint64, options interface{}) ([]Metafield, *Pagination, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.ListWithPagination(ctx, options)
+}
+
+// ListMetafieldsAll retrieves all pages, returning completed pages on error.
+func (s *ImageServiceOp) ListMetafieldsAll(ctx context.Context, imageId uint64, options interface{}) ([]Metafield, error) {
+	metafieldService := &MetafieldServiceOp{client: s.client, resource: "product_images", resourceId: imageId}
+	return metafieldService.ListAll(ctx, options)
 }
